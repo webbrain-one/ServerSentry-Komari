@@ -86,8 +86,20 @@ jobs:
         run: |
           echo "=== Creating theme package ==="
 
+          # Verify the original zip file exists
+          if [ ! -f "komari-theme-server-sentry.zip" ]; then
+            echo "::error::Original zip file not found: komari-theme-server-sentry.zip"
+            exit 1
+          fi
+
           # Rename the existing zip file
           cp komari-theme-server-sentry.zip "${{ steps.version.outputs.zip_name }}"
+
+          # Verify the renamed file exists
+          if [ ! -f "${{ steps.version.outputs.zip_name }}" ]; then
+            echo "::error::Failed to create package: ${{ steps.version.outputs.zip_name }}"
+            exit 1
+          fi
 
           echo "✅ Created package: ${{ steps.version.outputs.zip_name }}"
           ls -lh "${{ steps.version.outputs.zip_name }}"
@@ -117,6 +129,7 @@ jobs:
           prerelease: true
           files: |
             ${{ steps.version.outputs.zip_name }}
+          fail_on_unmatched_files: true
 
       - name: Upload theme package as artifact
         uses: actions/upload-artifact@v4
@@ -142,9 +155,10 @@ jobs:
           echo "Theme package created and uploaded as artifacts (retention: 30 days)" >> $GITHUB_STEP_SUMMARY
 
           if [ "${{ inputs.create_release }}" == "true" ]; then
-            echo "GitHub Release created: **${{ steps.version.outputs.tag }}**" >> $GITHUB_STEP_SUMMARY
+            echo "✅ **GitHub Release created: ${{ steps.version.outputs.tag }}**" >> $GITHUB_STEP_SUMMARY
+            echo "📎 **ZIP file automatically uploaded to release**" >> $GITHUB_STEP_SUMMARY
           else
-            echo "No GitHub Release created (use workflow_dispatch with create_release=true to create one)" >> $GITHUB_STEP_SUMMARY
+            echo "ℹ️ No GitHub Release created (use workflow_dispatch with create_release=true to create one)" >> $GITHUB_STEP_SUMMARY
           fi
 
           echo "" >> $GITHUB_STEP_SUMMARY
