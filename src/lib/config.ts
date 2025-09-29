@@ -1,25 +1,25 @@
 /**
- * 全局配置文件
+ * 全局配置文件 - 适配komari主题
  */
 
 export const config = {
   /**
-   * API地址 - 使用本地代理路由
+   * API地址 - 使用komari的API接口
    */
   apiUrl: '/api/servers',
-  
+
   /**
-   * 数据刷新间隔（毫秒）- 降低刷新频率以减少CPU负载
+   * 数据刷新间隔（毫秒）
    */
   refreshInterval: 2000,
-  
+
   /**
-   * 网站标题
+   * 网站标题 - 将从komari公开信息中获取
    */
-  siteTitle: '猫猫监控',
-  
+  siteTitle: 'Komari Monitor',
+
   /**
-   * 网站描述
+   * 网站描述 - 将从komari公开信息中获取
    */
-  siteDescription: '实时监控服务器CPU、内存、硬盘和流量使用情况',
-}; 
+  siteDescription: 'A simple server monitor tool.',
+};

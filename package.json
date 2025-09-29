@@ -18,10 +18,12 @@
     ]
   },
   "scripts": {
-    "dev": "next dev --turbopack",
-    "build": "next build",
-    "start": "next start",
-    "lint": "next lint"
+    "dev": "bun run next dev --turbopack",
+    "build": "bun run next build",
+    "build:theme": "bun run next build && bun run scripts/build-theme.js",
+    "build:theme:zip": "bun run next build && bun run scripts/build-theme.js",
+    "start": "bun run next start",
+    "lint": "bun run next lint"
   },
   "dependencies": {
     "@radix-ui/react-icons": "^1.3.2",
@@ -39,9 +41,11 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4",
+    "@types/archiver": "^6.0.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "archiver": "^7.0.1",
     "eslint": "^9",
     "eslint-config-next": "15.3.1",
     "tailwindcss": "^4",

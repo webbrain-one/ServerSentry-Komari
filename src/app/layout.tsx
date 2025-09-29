@@ -21,7 +21,9 @@ export default function RootLayout({
         <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
         {/* API预连接优化 */}
-        <link rel="preconnect" href={config.apiUrl} />
+        <link rel="preconnect" href="/api/public" />
+        <link rel="preconnect" href="/api/nodes" />
+        <link rel="preconnect" href="/api/clients" />
         {/* 字体预加载 */}
         <link rel="preload" href="/fonts/HarmonyOS_Sans_SC_Medium.woff2" as="font" type="font/woff2" crossOrigin="" />
         {/* 关键CSS内联 - 防止FOUC和CLS */}

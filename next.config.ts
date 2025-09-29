@@ -2,7 +2,8 @@ import type { NextConfig } from 'next'
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  output: 'standalone',
+  output: 'export', // 改为静态导出
+  trailingSlash: true, // 添加尾部斜杠
   images: {
     unoptimized: true,
   },
@@ -34,7 +35,7 @@ const nextConfig: NextConfig = {
         'os': false,
         'url': false,
       };
-      
+
       // 移除polyfill别名
       config.resolve.alias = {
         ...config.resolve.alias,
@@ -45,7 +46,7 @@ const nextConfig: NextConfig = {
         'regenerator-runtime/runtime': false,
         '@babel/runtime': false,
       };
-      
+
       // 现代浏览器目标配置
       config.target = 'web';
       config.optimization = {
@@ -100,27 +101,7 @@ const nextConfig: NextConfig = {
     }
     return config;
   },
-  async rewrites() {
-    return [
-      {
-        source: '/api/:path*',
-        destination: process.env.NEXT_PUBLIC_API_URL ? `${process.env.NEXT_PUBLIC_API_URL}/:path*` : '/api/:path*',
-      },
-    ];
-  },
-  async headers() {
-    return [
-      {
-        source: '/api/:path*',
-        headers: [
-          { key: 'Access-Control-Allow-Credentials', value: 'true' },
-          { key: 'Access-Control-Allow-Origin', value: '*' },
-          { key: 'Access-Control-Allow-Methods', value: 'GET,POST,PUT,DELETE,OPTIONS' },
-          { key: 'Access-Control-Allow-Headers', value: 'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version' },
-        ],
-      },
-    ];
-  },
+  // 静态导出模式下不需要rewrites和headers配置
 };
 
 export default nextConfig;

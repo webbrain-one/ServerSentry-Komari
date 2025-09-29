@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, Suspense, lazy } from 'react';
+import { useState, Suspense, lazy, useEffect } from 'react';
 import { Navbar } from '@/components/navbar';
 import { Footer } from '@/components/footer';
 import { DashboardStats } from '@/components/dashboard-stats';
 import { useRegionData } from '@/hooks/use-region-data';
+import { getKomariPublicInfo } from '@/lib/api';
 
 // 懒加载大的组件
 const ServerList = lazy(() => import('@/components/server-list').then(module => ({ default: module.ServerList })));
@@ -16,9 +17,9 @@ const LoadingServerList = () => (
   <div className="server-grid-container">
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 server-grid">
       {[...Array(8)].map((_, i) => (
-        <div 
-          key={i} 
-          className="server-card loading-placeholder skeleton" 
+        <div
+          key={i}
+          className="server-card loading-placeholder skeleton"
           style={{ animationDelay: `${i * 50}ms` }}
         />
       ))}
@@ -28,21 +29,38 @@ const LoadingServerList = () => (
 
 export default function Home() {
   const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
+  const [siteInfo, setSiteInfo] = useState<{sitename?: string, description?: string}>({});
   const { regions, regionGroups, isLoading } = useRegionData(selectedRegion);
-  
+
+  // 获取komari公开信息
+  useEffect(() => {
+    getKomariPublicInfo()
+      .then(data => {
+        if (data.status === 'success' && data.data) {
+          setSiteInfo({
+            sitename: data.data.sitename,
+            description: data.data.description
+          });
+        }
+      })
+      .catch(error => {
+        console.warn('获取站点信息失败:', error);
+      });
+  }, []);
+
   return (
     <div className="flex flex-col min-h-screen smooth-scroll" suppressHydrationWarning>
-      <Navbar />
+      <Navbar siteInfo={siteInfo} />
       <main className="flex-1 flex flex-col items-center smooth-scroll">
         <div className="w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-6 space-y-10 content-container">
           <DashboardStats />
-          
+
           <div className="space-y-6 min-h-[600px]">
             <div className="flex items-center gap-4 min-h-[40px]">
               <h2 className="text-2xl font-bold tracking-tight" suppressHydrationWarning>
                 服务器列表
               </h2>
-              
+
               {/* 地区选择下拉菜单 - 懒加载 */}
               <div className="min-w-[140px]">
                 {!isLoading && regions.length > 0 && (
@@ -56,15 +74,15 @@ export default function Home() {
                 )}
               </div>
             </div>
-            
+
             {/* 服务器列表 - 懒加载 */}
             {!isLoading && (
               <div className="animate-fade-in server-grid-container">
                 <Suspense fallback={<LoadingServerList />}>
                   {selectedRegion ? (
                     // 选择了特定地区时，只显示该地区的服务器，不显示地区标题
-                    <RegionGroupView 
-                      regionGroups={regionGroups} 
+                    <RegionGroupView
+                      regionGroups={regionGroups}
                       showRegionHeaders={false}
                     />
                   ) : (
@@ -74,7 +92,7 @@ export default function Home() {
                 </Suspense>
               </div>
             )}
-            
+
             {/* 加载状态 */}
             {isLoading && <LoadingServerList />}
           </div>

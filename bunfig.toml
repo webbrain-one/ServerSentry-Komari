@@ -1,5 +1,26 @@
 [install]
-registry = "https://registry.npmjs.org/"
+# 使用 npm 注册表
+registry = "https://registry.npmmirror.com"
 
-[install.cache]
-disable = false
+# 缓存配置
+cache = true
+
+# 安装配置
+exact = false
+optional = true
+dev = true
+peer = true
+
+# 性能优化
+concurrency = 4
+
+[install.scopes]
+# 可以在这里配置私有包的作用域
+
+[run]
+# 运行脚本时的配置
+bun = true
+
+[test]
+# 测试配置
+preload = ["./test/setup.ts"]

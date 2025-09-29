@@ -15,7 +15,9 @@ export const usePublic = () => {
   return useQuery<PublicResponse>({
     queryKey: ['komari-public'],
     queryFn: async () => {
-      const res = await fetch('/api/public', { next: { revalidate: 5 } });
+      // 在主题包环境中，API调用应该使用当前域名
+      const baseUrl = window.location.origin;
+      const res = await fetch(`${baseUrl}/api/public`, { next: { revalidate: 5 } });
       if (!res.ok) throw new Error('Failed to load public settings');
       return res.json();
     },

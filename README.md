@@ -20,33 +20,42 @@
 ### 环境要求
 
 - **Node.js**: 18.17.0 或更高版本
-- **包管理器**: npm、yarn 或 pnpm（推荐使用 npm）
+- **包管理器**: bun（推荐）或 npm
 - **现代浏览器**: 支持 ES2022 的现代浏览器
+
+### 安装 bun（推荐）
+
+如果您还没有安装 bun，可以通过以下方式安装：
+
+```bash
+# 使用官方安装脚本
+curl -fsSL https://bun.sh/install | bash
+
+# 或使用 npm 全局安装
+npm install -g bun
+
+# 或使用 Homebrew（macOS）
+brew install bun
+```
 
 ### 安装依赖
 
 ```bash
-# 使用 npm
+# 使用 bun（推荐）
+bun install
+
+# 或使用 npm
 npm install
-
-# 或使用 yarn
-yarn install
-
-# 或使用 pnpm
-pnpm install
 ```
 
 ### 开发模式
 
 ```bash
-# 使用 npm
+# 使用 bun（推荐）
+bun run dev
+
+# 或使用 npm
 npm run dev
-
-# 或使用 yarn
-yarn dev
-
-# 或使用 pnpm
-pnpm dev
 ```
 
 默认情况下，应用将在 http://localhost:3000 上运行，使用 Turbopack 进行快速开发。
@@ -54,27 +63,21 @@ pnpm dev
 ### 构建生产版本
 
 ```bash
-# 使用 npm
-npm run build
+# 使用 bun（推荐）
+bun run build:theme:zip
 
-# 或使用 yarn
-yarn build
-
-# 或使用 pnpm
-pnpm build
+# 或使用 npm
+npm run build:theme:zip
 ```
 
 ### 启动生产版本
 
 ```bash
-# 使用 npm
+# 使用 bun（推荐）
+bun run start
+
+# 或使用 npm
 npm start
-
-# 或使用 yarn
-yarn start
-
-# 或使用 pnpm
-pnpm start
 ```
 
 ## 🔧 环境变量配置
@@ -123,6 +126,10 @@ KOMARI_API_KEY=your-api-key-here
 1. **构建生产版本**：
 
 ```bash
+# 使用 bun（推荐）
+bun run build
+
+# 或使用 npm
 npm run build
 ```
 
@@ -191,6 +198,8 @@ server {
 - **状态管理**: TanStack Query
 - **图标**: Lucide React
 - **字体**: HarmonyOS Sans SC
+- **包管理器**: bun（推荐）
+- **构建工具**: Turbopack（开发模式）
 
 ## 📄 许可证
 

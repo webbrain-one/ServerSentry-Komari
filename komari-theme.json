@@ -1,0 +1,25 @@
+{
+    "name": "ServerSentry Theme",
+    "short": "ServerSentry",
+    "description": "基于 Next.js 的现代化服务器监控主题，支持RPC2接口",
+    "version": "1.0.0",
+    "author": "ServerSentry Team",
+    "url": "https://github.com/server-sentry/server-sentry-theme",
+    "preview": "preview.png",
+    "configuration": {
+        "type": "managed",
+        "data": [
+            {
+                "name": "主题设置",
+                "type": "title"
+            },
+            {
+                "key": "refreshInterval",
+                "name": "数据刷新间隔",
+                "type": "number",
+                "default": 2000,
+                "help": "数据刷新间隔（毫秒），建议2000-5000"
+            }
+        ]
+    }
+}

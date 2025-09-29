@@ -23,26 +23,35 @@ const MonitorIcon = () => (
   </svg>
 );
 
-export const Navbar: React.FC = React.memo(function Navbar() {
+interface NavbarProps {
+  siteInfo?: {sitename?: string, description?: string};
+}
+
+export const Navbar: React.FC<NavbarProps> = React.memo(function Navbar({ siteInfo }) {
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
   const [siteTitle, setSiteTitle] = React.useState<string>(config.siteTitle);
 
   React.useEffect(() => {
     setMounted(true);
-    // 客户端获取站点名，避免在无 QueryClient 的上下文使用 React Query
-    const controller = new AbortController();
-    fetch('/api/public', { signal: controller.signal })
-      .then(r => r.ok ? r.json() : null)
-      .then(json => {
-        const title = json?.data?.sitename;
-        if (typeof title === 'string' && title.trim()) {
-          setSiteTitle(title);
-        }
-      })
-      .catch(() => {})
-    return () => controller.abort();
-  }, []);
+    // 优先使用传入的siteInfo，否则从API获取
+    if (siteInfo?.sitename) {
+      setSiteTitle(siteInfo.sitename);
+    } else {
+      // 客户端获取站点名，避免在无 QueryClient 的上下文使用 React Query
+      const controller = new AbortController();
+      fetch('/api/public', { signal: controller.signal })
+        .then(r => r.ok ? r.json() : null)
+        .then(json => {
+          const title = json?.data?.sitename;
+          if (typeof title === 'string' && title.trim()) {
+            setSiteTitle(title);
+          }
+        })
+        .catch(() => {})
+      return () => controller.abort();
+    }
+  }, [siteInfo]);
 
   const cycleTheme = () => {
     if (theme === 'light') {

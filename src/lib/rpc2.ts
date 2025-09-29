@@ -106,6 +106,7 @@ export interface NodeStatus {
   connections: number;
   connections_udp: number;
   online: boolean;
+  uptime: number;
 }
 
 export interface MeInfo {
@@ -313,3 +314,5 @@ export function rpcGetRecords(
   }
   return callRpc<LoadRecordsWithUuid>(baseUrl, 'common:getRecords', params, { apiKey });
 }
+
+
