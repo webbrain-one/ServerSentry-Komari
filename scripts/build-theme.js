@@ -8,7 +8,7 @@ const archiver = require('archiver');
 const sourceDir = path.join(__dirname, '..', 'out');
 const themeDir = path.join(__dirname, '..', '..', 'komari-theme-server-sentry');
 const distDir = path.join(themeDir, 'dist');
-const zipPath = path.join(__dirname, '..', '..', 'komari-theme-server-sentry.zip');
+const zipPath = path.join(__dirname, '..', 'komari-theme-server-sentry.zip');
 
 // 确保目录存在
 function ensureDir(dirPath) {
