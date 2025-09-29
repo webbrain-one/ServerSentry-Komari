@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - Pack
+  repository_dispatch:
+    types:
+      - trigger-pack-build
   workflow_dispatch:
     inputs:
       create_release:
@@ -168,3 +171,26 @@ jobs:
           echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "✅ **Theme package created successfully!**" >> $GITHUB_STEP_SUMMARY
+
+      - name: Merge to Komari Branch
+        if: github.event_name == 'repository_dispatch' && github.event.action == 'trigger-pack-build'
+        run: |
+          echo "=== Merging Pack branch to Komari branch ==="
+
+          # Configure git
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+
+          # Fetch all branches
+          git fetch origin
+
+          # Checkout Komari branch
+          git checkout -B Komari origin/Komari
+
+          # Merge Pack branch into Komari
+          git merge origin/Pack --no-edit
+
+          # Push to Komari branch
+          git push origin Komari
+
+          echo "✅ Successfully merged Pack branch to Komari branch"
