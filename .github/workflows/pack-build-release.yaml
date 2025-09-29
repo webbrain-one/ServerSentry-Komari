@@ -1,0 +1,156 @@
+name: Pack Branch Build and Release
+
+on:
+  push:
+    branches:
+      - Pack
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Create GitHub Release'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          clean: true
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Build project
+        run: bun run build:theme
+
+      - name: Get version info
+        id: version
+        run: |
+          # Generate version info for pack branch
+          VERSION_DATE=$(date +"%y.%m.%d")
+          COMMIT_HASH=$(git rev-parse --short HEAD)
+          BRANCH_NAME="${{ github.ref_name }}"
+
+          echo "version=${VERSION_DATE}-pack" >> $GITHUB_OUTPUT
+          echo "zip_name=serversentry-theme-v${VERSION_DATE}-pack-${COMMIT_HASH}.zip" >> $GITHUB_OUTPUT
+          echo "commit=${COMMIT_HASH}" >> $GITHUB_OUTPUT
+          echo "tag=pack-${VERSION_DATE}-${COMMIT_HASH}" >> $GITHUB_OUTPUT
+
+      - name: Verify required files
+        run: |
+          echo "=== Verifying required files ==="
+
+          files_missing=false
+
+          if [ ! -f "preview.png" ]; then
+            echo "❌ preview.png not found"
+            files_missing=true
+          else
+            echo "✅ preview.png found"
+          fi
+
+          if [ ! -f "komari-theme.json" ]; then
+            echo "❌ komari-theme.json not found"
+            files_missing=true
+          else
+            echo "✅ komari-theme.json found"
+          fi
+
+          if [ ! -f "komari-theme-server-sentry.zip" ]; then
+            echo "❌ komari-theme-server-sentry.zip not found"
+            files_missing=true
+          else
+            echo "✅ komari-theme-server-sentry.zip found"
+            ls -lh komari-theme-server-sentry.zip
+          fi
+
+          if [ "$files_missing" = true ]; then
+            echo "::error::Some required files are missing"
+            exit 1
+          fi
+
+      - name: Create theme package
+        run: |
+          echo "=== Creating theme package ==="
+
+          # Rename the existing zip file
+          cp komari-theme-server-sentry.zip "${{ steps.version.outputs.zip_name }}"
+
+          echo "✅ Created package: ${{ steps.version.outputs.zip_name }}"
+          ls -lh "${{ steps.version.outputs.zip_name }}"
+
+      - name: Create Release
+        if: inputs.create_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Pack Release ${{ steps.version.outputs.tag }}
+          body: |
+            ## 🎨 ServerSentry Komari Theme - Pack Branch Release
+
+            **Version:** ${{ steps.version.outputs.version }}
+            **Commit:** ${{ steps.version.outputs.commit }}
+            **Branch:** Pack
+
+            ### 📦 Installation
+            1. Download the theme package below
+            2. Upload it to your Komari instance
+            3. Apply the theme in settings
+
+            ### 📋 Theme Information
+            ```json
+            $(cat komari-theme.json)
+            ```
+          draft: false
+          prerelease: true
+          files: |
+            ${{ steps.version.outputs.zip_name }}
+
+      - name: Upload theme package as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: serversentry-theme-${{ steps.version.outputs.version }}-${{ steps.version.outputs.commit }}
+          path: ${{ steps.version.outputs.zip_name }}
+          retention-days: 30
+
+      - name: Generate build summary
+        run: |
+          echo "## 🎨 Pack Branch Build Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Version Information" >> $GITHUB_STEP_SUMMARY
+          echo "| Field | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|-------|-------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Version | ${{ steps.version.outputs.version }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Commit | \`${{ steps.version.outputs.commit }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| Tag | ${{ steps.version.outputs.tag }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Package | \`${{ steps.version.outputs.zip_name }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
+          echo "### 📦 Build Status" >> $GITHUB_STEP_SUMMARY
+          echo "Theme package created and uploaded as artifacts (retention: 30 days)" >> $GITHUB_STEP_SUMMARY
+
+          if [ "${{ inputs.create_release }}" == "true" ]; then
+            echo "GitHub Release created: **${{ steps.version.outputs.tag }}**" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "No GitHub Release created (use workflow_dispatch with create_release=true to create one)" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Theme Metadata" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`json" >> $GITHUB_STEP_SUMMARY
+          cat komari-theme.json >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "✅ **Theme package created successfully!**" >> $GITHUB_STEP_SUMMARY
