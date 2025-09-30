@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   output: 'export', // 改为静态导出
   trailingSlash: true, // 添加尾部斜杠
+  // 使用相对资源前缀，确保挂载在子路径时静态资源可用
+  assetPrefix: './',
   images: {
     unoptimized: true,
   },

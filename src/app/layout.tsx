@@ -20,19 +20,16 @@ export default function RootLayout({
       <head>
         <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
-        {/* API预连接优化 */}
-        <link rel="preconnect" href="/api/public" />
-        <link rel="preconnect" href="/api/nodes" />
-        <link rel="preconnect" href="/api/clients" />
-        {/* 字体预加载 */}
-        <link rel="preload" href="/fonts/HarmonyOS_Sans_SC_Medium.woff2" as="font" type="font/woff2" crossOrigin="" />
+        {/* API预连接：在未知部署子路径下可能指向错误，移除以避免绝对路径问题 */}
+        {/* 字体预加载：改为相对路径 */}
+        <link rel="preload" href="./fonts/HarmonyOS_Sans_SC_Medium.woff2" as="font" type="font/woff2" crossOrigin="" />
         {/* 关键CSS内联 - 防止FOUC和CLS */}
         <style dangerouslySetInnerHTML={{
           __html: `
             *{box-sizing:border-box}
             body{margin:0;background:#ffffff;color:#0a0a0a;font-family:'HarmonyOS Sans SC',ui-sans-serif,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overscroll-behavior:none}
             html.dark body{background:#0a0a0a;color:#fafafa}
-            @font-face{font-family:'HarmonyOS Sans SC';src:url('/fonts/HarmonyOS_Sans_SC_Medium.woff2') format('woff2');font-weight:500;font-style:normal;font-display:block}
+            @font-face{font-family:'HarmonyOS Sans SC';src:url('./fonts/HarmonyOS_Sans_SC_Medium.woff2') format('woff2');font-weight:500;font-style:normal;font-display:block}
             .min-h-screen{min-height:100vh}
             .bg-background{background-color:var(--background)}
             .text-foreground{color:var(--foreground)}

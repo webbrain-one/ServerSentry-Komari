@@ -34,7 +34,11 @@ export const DashboardStats: React.FC = () => {
       };
     }
 
-    const onlineServers = data.servers.filter((server) => server.online4 || server.online6).length;
+    const onlineServers = data.servers.filter((server) => {
+      const ipOnline = Boolean(server.online4 || server.online6);
+      if (typeof server.online === 'boolean') return server.online || ipOnline;
+      return ipOnline || (server.uptime && server.uptime !== '');
+    }).length;
     const totalServers = data.servers.length;
 
     let totalCpu = 0;
@@ -44,7 +48,10 @@ export const DashboardStats: React.FC = () => {
     let totalUpload = 0;
 
     data.servers.forEach((server) => {
-      if (server.online4 || server.online6) {
+      const isOnline = (typeof server.online === 'boolean')
+        ? (server.online || Boolean(server.online4 || server.online6))
+        : (Boolean(server.online4 || server.online6) || (server.uptime && server.uptime !== ''));
+      if (isOnline) {
         totalCpu += server.cpu || 0;
         totalNetworkRx += server.network_rx || 0;
         totalNetworkTx += server.network_tx || 0;
@@ -76,9 +83,7 @@ export const DashboardStats: React.FC = () => {
     return (
       <div className="stats-container">
         <div className="flex justify-between items-center dashboard-title">
-          <h2 className="text-3xl font-bold tracking-tight dashboard-main-title" suppressHydrationWarning>
-            监控概览
-          </h2>
+          <h2 className="text-3xl font-bold tracking-tight dashboard-main-title" suppressHydrationWarning>监控概览</h2>
           <div className="text-sm text-muted-foreground flex items-center">
             <Wifi className="h-4 w-4 mr-1" />
             <span suppressHydrationWarning>最后更新: 加载中...</span>

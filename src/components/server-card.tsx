@@ -20,7 +20,9 @@ interface ServerCardProps {
 }
 
 export const ServerCard: React.FC<ServerCardProps> = React.memo(function ServerCard({ server }) {
-  const isOnline = server.online4 || server.online6;
+  const isOnline = (typeof server.online === 'boolean')
+    ? server.online
+    : Boolean(server.online4 || server.online6 || (server.uptime && server.uptime !== ''));
 
   // CPU 显示格式化，限制最多1位小数
   const cpuFormatter = React.useMemo(() => {
@@ -36,16 +38,16 @@ export const ServerCard: React.FC<ServerCardProps> = React.memo(function ServerC
     const hasSwap = server.swap_total > 0;
     const formatter = (val: number) => {
       if (!hasSwap) {
-        return val === 0 ? "未配置" : formatBytes(val * 1024);
+        return val === 0 ? "未配置" : formatBytes(val);
       }
-      return formatBytes(val * 1024);
+      return formatBytes(val);
     };
     return { hasSwap, formatter };
   }, [server.swap_total]);
 
   // 缓存格式化函数
-  const memoryFormatter = React.useCallback((val: number) => formatBytes(val * 1024), []);
-  const diskFormatter = React.useCallback((val: number) => formatBytes(val * 1024 * 1024), []);
+  const memoryFormatter = React.useCallback((val: number) => formatBytes(val), []);
+  const diskFormatter = React.useCallback((val: number) => formatBytes(val), []);
 
   return (
     <div className="h-full server-card card-glass glass-hover rounded-xl overflow-hidden transition-all duration-200 hover:shadow-md hover:scale-[1.02] cursor-pointer">
@@ -136,8 +138,8 @@ const ServerCardHeader: React.FC<ServerCardHeaderProps> = React.memo(function Se
 
         <div className="flex items-center gap-0.5 ml-auto flex-shrink-0">
           <IPStatusBadges
-            ipv4Online={server.online4}
-            ipv6Online={server.online6}
+            ipv4Online={!!server.online4}
+            ipv6Online={!!server.online6}
           />
           {server.type && <ServerTypeTag label={server.type} />}
           {server.location && <LocationTag label={server.location} />}

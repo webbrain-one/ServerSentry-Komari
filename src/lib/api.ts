@@ -1,17 +1,12 @@
-import { callRpc, Client, NodeStatus, PublicInfo } from './rpc2';
+// import { config } from './config';
 
-// komari节点类型定义 - 使用RPC2的Client类型
-export type KomariNode = Client;
-
-// komari节点状态类型 - 使用RPC2的NodeStatus类型
-export type KomariNodeStatus = NodeStatus;
-
-// 转换后的服务器类型（保持与原版兼容）
+// 定义服务器类型
 export interface Server {
   name: string;
   alias: string;
   type: string;
   location: string;
+  online: boolean;
   online4: boolean;
   online6: boolean;
   uptime: string;
@@ -58,112 +53,102 @@ export interface StatsResponse {
 }
 
 /**
- * 获取komari公开信息 - 使用RPC2接口
- */
-export const getKomariPublicInfo = async () => {
-  try {
-    const baseUrl = window.location.origin;
-    const result = await callRpc<PublicInfo>(baseUrl, 'common:getPublicInfo');
-
-    return {
-      status: 'success',
-      data: result
-    };
-  } catch (error) {
-    console.error('获取komari公开信息失败:', error);
-    throw error;
-  }
-};
-
-/**
- * 获取komari节点信息 - 使用RPC2接口
- */
-export const getKomariNodes = async (): Promise<KomariNode[]> => {
-  try {
-    const baseUrl = window.location.origin;
-    const result = await callRpc<Record<string, Client>>(baseUrl, 'common:getNodes');
-
-    // 将Record<string, Client>转换为Client[]数组
-    return Object.values(result);
-  } catch (error) {
-    console.error('获取komari节点信息失败:', error);
-    throw error;
-  }
-};
-
-/**
- * 获取komari节点最新状态 - 使用RPC2接口
- */
-export const getKomariNodesStatus = async (): Promise<Record<string, KomariNodeStatus>> => {
-  try {
-    const baseUrl = window.location.origin;
-    const result = await callRpc<Record<string, NodeStatus>>(baseUrl, 'common:getNodesLatestStatus');
-
-    return result;
-  } catch (error) {
-    console.error('获取komari节点状态失败:', error);
-    throw error;
-  }
-};
-
-/**
- * 获取服务器状态 - 适配komari RPC2接口
+ * 获取所有服务器状态 - 使用原生fetch
  */
 export const getServersStatus = async (): Promise<StatsResponse> => {
   try {
-    const [nodes, statusMap] = await Promise.all([
-      getKomariNodes(),
-      getKomariNodesStatus()
-    ]);
+    const rpcCall = async <T = unknown>(method: string, params?: unknown): Promise<T> => {
+      const res = await fetch('api/rpc2', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method, params }),
+        next: { revalidate: 1 }
+      });
+      if (!res.ok) throw new Error(`RPC HTTP ${res.status}`);
+      const payload = await res.json();
+      if (payload?.error) throw new Error(`RPC ${method} ${payload.error.code}: ${payload.error.message}`);
+      return payload.result as T;
+    };
 
-    const servers: Server[] = nodes.map(node => {
-      const status = statusMap[node.uuid];
-      const isOnline = status?.online || false;
+    // 1) 获取节点基础信息
+    type NodeBase = { uuid: string; name?: string; group?: string; region?: string; weight?: number; public_remark?: string };
+    type NodesResp = Record<string, NodeBase> | NodeBase[] | NodeBase;
 
-      // 判断IP地址存在性
-      const hasIPv4 = Boolean(node.ipv4 && node.ipv4.trim() !== '');
-      const hasIPv6 = Boolean(node.ipv6 && node.ipv6.trim() !== '');
+    const nodes = await rpcCall<NodesResp>('common:getNodes');
+    const nodesMap: Record<string, NodeBase> = Array.isArray(nodes)
+      ? (nodes as NodeBase[]).reduce<Record<string, NodeBase>>((acc, n) => {
+          if (n && n.uuid) acc[n.uuid] = n;
+          return acc;
+        }, {})
+      : (typeof nodes === 'object' && nodes !== null && 'uuid' in (nodes as object))
+        ? { [(nodes as NodeBase).uuid]: (nodes as NodeBase) }
+        : (nodes as Record<string, NodeBase>);
+
+    // 2) 获取最新状态（全部）
+    type LatestStatusMap = Record<string, {
+      client: string; time: string; cpu: number; ram: number; ram_total: number; swap: number; swap_total: number;
+      load: number; load5: number; load15: number; temp?: number; disk: number; disk_total: number; net_in: number;
+      net_out: number; net_total_up: number; net_total_down: number; process: number; connections: number; connections_udp: number; online: boolean; uptime: number;
+    }>;
+    const latest = await rpcCall<LatestStatusMap>('common:getNodesLatestStatus');
+
+    // 3) 组装为主题需要的结构
+    const servers: Server[] = Object.entries(latest || {}).map(([uuid, s]) => {
+      const base: NodeBase = nodesMap[uuid] || { uuid };
+      const name = base.name || uuid;
+      const alias = base.public_remark || name;
+      const location = (base.region && String(base.region).trim()) || base.group || '未知地区';
+      const weight = typeof base.weight === 'number' ? base.weight : 0;
+      const latestTs = s.time ? Date.parse(s.time) : 0;
+      const isFresh = latestTs > 0 && (Date.now() - latestTs) < 120_000; // 2分钟内视为在线
+      const online = (typeof s.online === 'boolean') ? s.online : isFresh;
+      // 由于单独的 v4/v6 在线状态在 RPC 中不可得，这里按总体在线回退
+      const online4 = online;
+      const online6 = online;
+
+      const uptimeSeconds = s.uptime ?? 0; // 从 RPC 数据获取运行时间（秒）
+      const uptime = uptimeSeconds > 0 ? `${Math.floor(uptimeSeconds)}s` : '';
 
       return {
-        name: node.name || '未知服务器',
-        alias: node.group || '',
-        type: node.virtualization || node.arch || '',
-        location: node.region || node.group || '',
-        online4: isOnline && hasIPv4,
-        online6: isOnline && hasIPv6,
-        uptime: status ? `${status.uptime || 0}s` : '',
-        load_1: status?.load || 0,
-        load_5: status?.load5 || 0,
-        load_15: status?.load15 || 0,
-        network_rx: status?.net_in || 0,
-        network_tx: status?.net_out || 0,
-        network_in: status?.net_total_down || 0,
-        network_out: status?.net_total_up || 0,
-        cpu: status?.cpu || 0,
-        memory_total: Math.round((status?.ram_total || node.mem_total || 0) / 1024),
-        memory_used: Math.round((status?.ram || 0) / 1024),
-        swap_total: Math.round((status?.swap_total || node.swap_total || 0) / 1024),
-        swap_used: Math.round((status?.swap || 0) / 1024),
-        hdd_total: Math.round((status?.disk_total || node.disk_total || 0) / (1024 * 1024)),
-        hdd_used: Math.round((status?.disk || 0) / (1024 * 1024)),
-        labels: node.tags || '',
-        weight: node.weight || 0,
+        name,
+        alias,
+        type: '',
+        location,
+        online,
+        online4,
+        online6,
+        uptime,
+        load_1: s.load ?? 0,
+        load_5: s.load5 ?? 0,
+        load_15: s.load15 ?? 0,
+        network_rx: s.net_in ?? 0,
+        network_tx: s.net_out ?? 0,
+        network_in: s.net_total_down ?? 0,
+        network_out: s.net_total_up ?? 0,
+        cpu: s.cpu ?? 0,
+        memory_total: s.ram_total ?? 0,
+        memory_used: s.ram ?? 0,
+        swap_total: s.swap_total ?? 0,
+        swap_used: s.swap ?? 0,
+        hdd_total: s.disk_total ?? 0,
+        hdd_used: s.disk ?? 0,
+        labels: '',
+        weight,
         custom: '',
-        gid: node.group || '',
-        tcp_count: status?.connections || 0,
-        udp_count: status?.connections_udp || 0,
-        process_count: status?.process || 0,
-        latest_ts: status ? Date.parse(status.time) : Date.now(),
-      };
+        gid: uuid,
+        latest_ts: latestTs || undefined,
+        si: true,
+        // 以下可选字段保持未赋值
+      } as Server;
     });
 
-    return {
-      updated: Math.floor(Date.now() / 1000),
-      servers
-    };
+    // 使用秒级时间戳，便于与 formatDateTime 对齐
+    const updated = Math.floor(Date.now() / 1000);
+    return { updated, servers };
   } catch (error) {
     console.error('获取服务器状态失败:', error);
-    throw error;
+    // 返回空数据但不中断前端渲染
+    return { updated: Math.floor(Date.now() / 1000), servers: [] };
   }
 };
 
@@ -269,4 +254,52 @@ export const getUniqueRegions = (servers: Server[]): string[] => {
     if (b === '未知地区') return -1;
     return a.localeCompare(b, 'zh-CN');
   });
+};
+
+/**
+ * Komari 通用响应结构
+ */
+export interface KomariResponse<T = unknown> {
+  status: 'success' | 'error';
+  data?: T;
+  message?: string;
+}
+
+/**
+ * 获取 Komari 公开信息（站点名、描述等）
+ * 返回结构与页面期望保持一致：{ status, data }
+ */
+export const getKomariPublicInfo = async (): Promise<KomariResponse<{ sitename?: string; description?: string }>> => {
+  try {
+    const response = await fetch('api/rpc2', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: Date.now(),
+        method: 'common:getPublicInfo'
+      }),
+      next: {
+        revalidate: 1
+      }
+    });
+
+    if (!response.ok) {
+      return { status: 'error', message: `HTTP ${response.status}` };
+    }
+
+    const payload = await response.json();
+    if (payload && payload.result) {
+      return { status: 'success', data: payload.result };
+    }
+    if (payload && payload.error) {
+      return { status: 'error', message: payload.error.message || 'RPC error' };
+    }
+    return { status: 'error', message: 'Unexpected RPC response' };
+  } catch (error) {
+    console.error('获取 Komari 公开信息失败:', error);
+    return { status: 'error', message: (error as Error).message };
+  }
 };
