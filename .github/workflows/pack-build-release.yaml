@@ -97,14 +97,14 @@ jobs:
         run: |
           echo "=== Creating theme package ==="
 
-          # Verify the original zip file exists
+          # Verify the original zip file exists (already compressed by build script)
           if [ ! -f "komari-theme-server-sentry.zip" ]; then
             echo "::error::Original zip file not found: komari-theme-server-sentry.zip"
             exit 1
           fi
 
-          # Rename the existing zip file
-          cp komari-theme-server-sentry.zip "${{ steps.version.outputs.zip_name }}"
+          # Simply rename the existing zip file (no additional compression needed)
+          mv komari-theme-server-sentry.zip "${{ steps.version.outputs.zip_name }}"
 
           # Verify the renamed file exists
           if [ ! -f "${{ steps.version.outputs.zip_name }}" ]; then
