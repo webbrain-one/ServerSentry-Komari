@@ -11,8 +11,8 @@ import {
   StatusIndicator,
   StatusBadge,
   RealTimeNetworkPanel,
-  TotalTrafficPanel,
-  IPStatusBadges
+  TotalTrafficPanel
+  // IPStatusBadges
 } from './server';
 
 interface ServerCardProps {
@@ -137,10 +137,10 @@ const ServerCardHeader: React.FC<ServerCardHeaderProps> = React.memo(function Se
         <UptimeDisplay uptime={server.uptime} />
 
         <div className="flex items-center gap-0.5 ml-auto flex-shrink-0">
-          <IPStatusBadges
+          {/* <IPStatusBadges
             ipv4Online={!!server.online4}
             ipv6Online={!!server.online6}
-          />
+          /> */}
           {server.type && <ServerTypeTag label={server.type} />}
           {server.location && <LocationTag label={server.location} />}
         </div>
