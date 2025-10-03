@@ -3,12 +3,14 @@ import "./globals.css";
 import { config } from "@/lib/config";
 import { Providers } from "./providers";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { HeadTitle } from "@/components/head-title";
 
-export const metadata: Metadata = {
-  title: config.siteTitle,
-  description: config.siteDescription,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  // 静态导出场景下使用本地配置，避免在客户端发起 /api/public 请求
+  return {
+    title: config.siteTitle,
+    description: config.siteDescription,
+  };
+}
 
 export default function RootLayout({
   children,
@@ -50,7 +52,6 @@ export default function RootLayout({
         }} />
       </head>
       <body className="min-h-screen bg-background font-sans antialiased">
-        <HeadTitle />
         <Providers>{children}</Providers>
         <SpeedInsights />
       </body>

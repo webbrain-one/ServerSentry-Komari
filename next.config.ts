@@ -54,26 +54,7 @@ const nextConfig: NextConfig = {
       config.optimization = {
         ...config.optimization,
         usedExports: true,
-        sideEffects: false,
         minimize: true,
-        // 启用并行压缩
-        minimizer: config.optimization.minimizer?.map((plugin: any) => {
-          if (plugin.constructor.name === 'TerserPlugin') {
-            return new plugin.constructor({
-              ...plugin.options,
-              parallel: true,
-              terserOptions: {
-                ...plugin.options.terserOptions,
-                compress: {
-                  ...plugin.options.terserOptions?.compress,
-                  drop_console: true,
-                  drop_debugger: true,
-                },
-              },
-            });
-          }
-          return plugin;
-        }),
         // 针对现代浏览器的chunk分割
         splitChunks: {
           ...config.optimization.splitChunks,
@@ -106,34 +87,6 @@ const nextConfig: NextConfig = {
         },
       };
 
-      // 移除不必要的babel转换
-      config.module.rules = config.module.rules.map((rule: any) => {
-        if (rule.use && rule.use.loader && rule.use.loader.includes('babel-loader')) {
-          return {
-            ...rule,
-            use: {
-              ...rule.use,
-              options: {
-                ...rule.use.options,
-                presets: [
-                  ['next/babel', {
-                    'preset-env': {
-                      targets: {
-                        browsers: ['> 1%', 'last 2 versions', 'not ie <= 11'],
-                        esmodules: true,
-                      },
-                      modules: false,
-                      useBuiltIns: false,
-                      bugfixes: true,
-                    },
-                  }],
-                ],
-              },
-            },
-          };
-        }
-        return rule;
-      });
     }
     return config;
   },

@@ -22,14 +22,14 @@
     "bun": ">=1.0.0"
   },
   "scripts": {
-    "dev": "bun run next dev --turbopack",
-    "build": "NODE_OPTIONS='--max-old-space-size=4096' bun run next build",
-    "build:fast": "NODE_OPTIONS='--max-old-space-size=4096' NEXT_TELEMETRY_DISABLED=1 bun run next build",
-    "build:ultra": "NODE_OPTIONS='--max-old-space-size=4096' NEXT_TELEMETRY_DISABLED=1 SKIP_ENV_VALIDATION=true bun run next build",
+    "dev": "bunx next dev --turbopack",
+    "build": "bunx next build",
+    "build:fast": "bunx next build",
+    "build:ultra": "bunx next build",
     "build:theme": "bun run build:ultra && bun run scripts/build-theme.js",
     "build:theme:zip": "bun run build:ultra && bun run scripts/build-theme.js",
-    "start": "bun run next start",
-    "lint": "bun run next lint",
+    "start": "bunx next start",
+    "lint": "bunx next lint",
     "clean": "rm -rf .next out dist",
     "build:analyze": "ANALYZE=true bun run build"
   },
