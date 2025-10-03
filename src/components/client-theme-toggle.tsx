@@ -1,11 +1,14 @@
 'use client';
 
 import React from 'react';
-import { createPortal } from 'react-dom';
 import { useTheme } from 'next-themes';
 import { MoonIcon, SunIcon, MonitorIcon } from '@/components/ui/theme-icons';
 
-export const ClientThemeToggle: React.FC = () => {
+interface ClientThemeToggleProps {
+  className?: string;
+}
+
+export const ClientThemeToggle: React.FC<ClientThemeToggleProps> = ({ className }) => {
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
 
@@ -13,7 +16,7 @@ export const ClientThemeToggle: React.FC = () => {
     setMounted(true);
   }, []);
 
-  const cycleTheme = () => {
+  const cycleTheme = React.useCallback(() => {
     if (theme === 'light') {
       setTheme('dark');
     } else if (theme === 'dark') {
@@ -21,48 +24,43 @@ export const ClientThemeToggle: React.FC = () => {
     } else {
       setTheme('light');
     }
-  };
+  }, [theme, setTheme]);
 
-  const getIcon = () => {
+  const label = React.useMemo(() => {
+    if (theme === 'system') {
+      return '跟随系统';
+    }
+    return resolvedTheme === 'dark' ? '暗色模式' : '浅色模式';
+  }, [theme, resolvedTheme]);
+
+  const icon = React.useMemo(() => {
     if (theme === 'system') {
       return <MonitorIcon />;
     }
     return resolvedTheme === 'dark' ? <MoonIcon /> : <SunIcon />;
-  };
+  }, [theme, resolvedTheme]);
 
-  const getLabel = () => {
-    if (theme === 'system') {
-      return '跟随系统';
-    }
-    return resolvedTheme === 'dark' ? '深色模式' : '浅色模式';
-  };
+  const baseClass = 'inline-flex h-9 w-9 items-center justify-center rounded-md glass-light';
 
-  // 防止水合错误，在mounted之前不显示
   if (!mounted) {
-    return null;
+    return (
+      <span
+        aria-hidden
+        className={`${baseClass} opacity-0 ${className || ''}`}
+      />
+    );
   }
 
-  const button = (
+  return (
     <button
       type="button"
-      aria-label={`当前主题: ${getLabel()}`}
-      className="inline-flex h-9 w-9 items-center justify-center rounded-md glass-light transition-colors hover:bg-secondary/50"
+      aria-label={`当前主题: ${label}`}
+      className={`${baseClass} transition-colors hover:bg-secondary/50 ${className || ''}`}
       onClick={cycleTheme}
-      title={`当前主题: ${getLabel()}`}
+      title={`当前主题: ${label}`}
     >
-      {getIcon()}
-      <span className="sr-only">
-        切换主题 (当前: {getLabel()})
-      </span>
+      {icon}
+      <span className="sr-only">切换主题（当前: {label}）</span>
     </button>
   );
-
-  // 尝试将按钮注入到placeholder位置
-  const placeholder = document.getElementById('theme-toggle-placeholder');
-  if (placeholder) {
-    return createPortal(button, placeholder);
-  }
-
-  // 如果找不到placeholder，直接渲染
-  return button;
 };

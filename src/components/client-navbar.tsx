@@ -3,6 +3,7 @@
 import React from 'react';
 import { config } from '@/lib/config';
 import { useSiteInfo } from '@/contexts/site-info-context';
+import { ClientThemeToggle } from '@/components/client-theme-toggle';
 
 // 独立的GitHub链接组件
 const GitHubLink = () => (
@@ -51,11 +52,11 @@ export const ClientNavbar: React.FC<ClientNavbarProps> = ({
 
           <div className="flex items-center space-x-2">
             <GitHubLink />
-            {/* 主题切换按钮将由客户端组件接管 */}
-            <div id="theme-toggle-placeholder" className="h-9 w-9"></div>
+            <ClientThemeToggle />
           </div>
         </div>
       </div>
     </header>
   );
 };
+
