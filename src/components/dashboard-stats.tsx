@@ -4,7 +4,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { useServers } from '@/hooks/use-servers';
 import { Cpu, Server, Wifi, Activity } from 'lucide-react';
 import { formatDateTime } from '@/lib/utils';
-import { formatSpeed } from '@/lib/api';
+import { formatSpeed } from '@/lib/utils';
 
 import {
   StatCard,

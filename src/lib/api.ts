@@ -1,4 +1,5 @@
 // import { config } from './config';
+import { normalizeVirtualizationLabel } from './utils';
 
 // 定义服务器类型
 export interface Server {
@@ -71,7 +72,18 @@ export const getServersStatus = async (): Promise<StatsResponse> => {
     };
 
     // 1) 获取节点基础信息
-    type NodeBase = { uuid: string; name?: string; group?: string; region?: string; weight?: number; public_remark?: string };
+    type NodeBase = {
+      uuid: string;
+      name?: string;
+      group?: string;
+      region?: string;
+      weight?: number;
+      public_remark?: string;
+      virtualization?: string;
+      arch?: string;
+      ipv4?: string;
+      ipv6?: string;
+    };
     type NodesResp = Record<string, NodeBase> | NodeBase[] | NodeBase;
 
     const nodes = await rpcCall<NodesResp>('common:getNodes');
@@ -102,17 +114,23 @@ export const getServersStatus = async (): Promise<StatsResponse> => {
       const latestTs = s.time ? Date.parse(s.time) : 0;
       const isFresh = latestTs > 0 && (Date.now() - latestTs) < 120_000; // 2分钟内视为在线
       const online = (typeof s.online === 'boolean') ? s.online : isFresh;
-      // 由于单独的 v4/v6 在线状态在 RPC 中不可得，这里按总体在线回退
-      const online4 = online;
-      const online6 = online;
+
+      // 判断 IP 地址存在性（不显示具体地址，只判断是否存在）
+      const hasIPv4 = Boolean(base.ipv4 && base.ipv4.trim() !== '');
+      const hasIPv6 = Boolean(base.ipv6 && base.ipv6.trim() !== '');
+      const online4 = online && hasIPv4;
+      const online6 = online && hasIPv6;
 
       const uptimeSeconds = s.uptime ?? 0; // 从 RPC 数据获取运行时间（秒）
       const uptime = uptimeSeconds > 0 ? `${Math.floor(uptimeSeconds)}s` : '';
 
+      // 规范化类型显示
+      const normalizedType = normalizeVirtualizationLabel(base.virtualization, base.arch);
+
       return {
         name,
         alias,
-        type: '',
+        type: normalizedType,
         location,
         online,
         online4,
@@ -152,60 +170,6 @@ export const getServersStatus = async (): Promise<StatsResponse> => {
   }
 };
 
-/**
- * 格式化流量数据 - 使用原生Intl.NumberFormat
- * @param bytes 字节数
- * @param decimals 小数位数
- * @returns 格式化后的流量
- */
-export const formatBytes = (bytes: number, decimals = 1): string => {
-  if (bytes === 0) return '0 B';
-
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  const value = bytes / Math.pow(k, i);
-
-  const formatter = new Intl.NumberFormat('zh-CN', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: decimals
-  });
-
-  return `${formatter.format(value)} ${sizes[i]}`;
-};
-
-/**
- * 格式化百分比 - 使用原生Intl.NumberFormat
- * @param value 值
- * @param total 总量
- * @returns 格式化后的百分比
- */
-export const formatPercent = (value: number, total: number): number => {
-  if (total === 0) return 0;
-  return Math.round((value / total) * 100);
-};
-
-/**
- * 格式化网络速率数据 - 使用原生Intl.NumberFormat
- * @param bytes 字节数
- * @param decimals 小数位数
- * @returns 格式化后的速率
- */
-export const formatSpeed = (bytes: number, decimals = 1): string => {
-  if (bytes === 0) return '0 B/s';
-
-  const k = 1024;
-  const sizes = ['B/s', 'K/s', 'M/s', 'G/s', 'T/s', 'P/s', 'E/s', 'Z/s', 'Y/s'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  const value = bytes / Math.pow(k, i);
-
-  const formatter = new Intl.NumberFormat('zh-CN', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: decimals
-  });
-
-  return `${formatter.format(value)} ${sizes[i]}`;
-};
 
 /**
  * 地区分组类型

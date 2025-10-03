@@ -1,8 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Server, formatBytes } from '@/lib/api';
-import { formatDurationCn } from '@/lib/utils';
+import { Server } from '@/lib/api';
+import { formatDurationEnShort, createCpuFormatter, createSwapFormatter, formatBytes } from '@/lib/utils';
 import { ServerMetric } from './server-metric';
 import { Clock, MapPin, Server as ServerIcon } from 'lucide-react';
 
@@ -11,7 +11,7 @@ import {
   StatusIndicator,
   StatusBadge,
   RealTimeNetworkPanel,
-  TotalTrafficPanel
+  TotalTrafficPanel,
   // IPStatusBadges
 } from './server';
 
@@ -20,32 +20,15 @@ interface ServerCardProps {
 }
 
 export const ServerCard: React.FC<ServerCardProps> = React.memo(function ServerCard({ server }) {
-  const isOnline = (typeof server.online === 'boolean')
-    ? server.online
-    : Boolean(server.online4 || server.online6 || (server.uptime && server.uptime !== ''));
+  const isOnline = server.online;
 
-  // CPU 显示格式化，限制最多1位小数
-  const cpuFormatter = React.useMemo(() => {
-    const nf = new Intl.NumberFormat('zh-CN', {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 1,
-    });
-    return (val: number) => nf.format(val);
-  }, []);
+  // CPU 显示格式化，限制最多1位小数（移至 utils）
+  const cpuFormatter = React.useMemo(() => createCpuFormatter('zh-CN', 1), []);
 
-  // SWAP特殊处理 - 使用 useMemo 缓存
-  const swapConfig = React.useMemo(() => {
-    const hasSwap = server.swap_total > 0;
-    const formatter = (val: number) => {
-      if (!hasSwap) {
-        return val === 0 ? "未配置" : formatBytes(val);
-      }
-      return formatBytes(val);
-    };
-    return { hasSwap, formatter };
-  }, [server.swap_total]);
+  // SWAP特殊处理（移至 utils）
+  const swapFormatter = React.useMemo(() => createSwapFormatter(server.swap_total), [server.swap_total]);
 
-  // 缓存格式化函数
+  // 缓存格式化函数（移至 utils）
   const memoryFormatter = React.useCallback((val: number) => formatBytes(val), []);
   const diskFormatter = React.useCallback((val: number) => formatBytes(val), []);
 
@@ -85,7 +68,7 @@ export const ServerCard: React.FC<ServerCardProps> = React.memo(function ServerC
           label="SWAP"
           value={server.swap_used}
           total={server.swap_total || 1}
-          formatter={swapConfig.formatter}
+          formatter={swapFormatter}
         />
 
         {/* 网络面板 */}
@@ -104,8 +87,30 @@ export const ServerCard: React.FC<ServerCardProps> = React.memo(function ServerC
     </div>
   );
 }, (prevProps, nextProps) => {
-  // 自定义比较函数，只在服务器数据真正变化时重新渲染
-  return JSON.stringify(prevProps.server) === JSON.stringify(nextProps.server);
+  // 仅比较会影响 UI 的字段，避免昂贵的 JSON.stringify
+  const a = prevProps.server;
+  const b = nextProps.server;
+
+  return (
+    a.alias === b.alias &&
+    a.name === b.name &&
+    a.type === b.type &&
+    a.location === b.location &&
+    a.uptime === b.uptime &&
+    a.online4 === b.online4 &&
+    a.online6 === b.online6 &&
+    a.cpu === b.cpu &&
+    a.memory_total === b.memory_total &&
+    a.memory_used === b.memory_used &&
+    a.swap_total === b.swap_total &&
+    a.swap_used === b.swap_used &&
+    a.hdd_total === b.hdd_total &&
+    a.hdd_used === b.hdd_used &&
+    a.network_rx === b.network_rx &&
+    a.network_tx === b.network_tx &&
+    a.network_in === b.network_in &&
+    a.network_out === b.network_out
+  );
 });
 ServerCard.displayName = 'ServerCard';
 
@@ -133,13 +138,13 @@ const ServerCardHeader: React.FC<ServerCardHeaderProps> = React.memo(function Se
       </div>
 
       {/* 运行时间和标签行 */}
-      <div className="flex items-center">
+      <div className="flex items-center justify-between">
         <UptimeDisplay uptime={server.uptime} />
 
-        <div className="flex items-center gap-0.5 ml-auto flex-shrink-0">
+        <div className="flex items-center gap-0.5 overflow-hidden">
           {/* <IPStatusBadges
-            ipv4Online={!!server.online4}
-            ipv6Online={!!server.online6}
+            ipv4Online={server.online4}
+            ipv6Online={server.online6}
           /> */}
           {server.type && <ServerTypeTag label={server.type} />}
           {server.location && <LocationTag label={server.location} />}
@@ -157,12 +162,12 @@ const UptimeDisplay: React.FC<{ uptime: string }> = React.memo(function UptimeDi
     const match = uptime.match(/^(\d+)s$/);
     if (!match) return uptime;
     const seconds = parseInt(match[1], 10);
-    return formatDurationCn(seconds, 3);
+    return formatDurationEnShort(seconds, 3);
   }, [uptime]);
   return (
     <span className="inline-flex items-center text-muted-foreground text-xs whitespace-nowrap" title={human}>
       <Clock className="h-3.5 w-3.5 mr-1" />
-      <span suppressHydrationWarning>运行: {human || '—'}</span>
+      <span suppressHydrationWarning>{human || '—'}</span>
     </span>
   );
 });

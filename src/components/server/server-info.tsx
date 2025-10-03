@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Clock } from 'lucide-react';
-import { formatDurationCn } from '@/lib/utils';
+import { formatDurationEnShort } from '@/lib/utils';
 import { Badge } from '../ui/badge';
 
 interface ServerInfoProps {
@@ -26,13 +26,13 @@ export const UptimeDisplay: React.FC<{ uptime: string }> = ({ uptime }) => {
     const match = uptime.match(/^(\d+)s$/);
     if (!match) return uptime;
     const seconds = parseInt(match[1], 10);
-    return formatDurationCn(seconds, 3);
+    return formatDurationEnShort(seconds, 3);
   }, [uptime]);
 
   return (
     <div className="flex items-center space-x-1 flex-shrink-0 whitespace-nowrap">
       <Clock className="h-3.5 w-3.5" />
-      <span className="whitespace-nowrap" suppressHydrationWarning>运行: {human || '—'}</span>
+      <span className="whitespace-nowrap" suppressHydrationWarning>{human || '—'}</span>
     </div>
   );
 };

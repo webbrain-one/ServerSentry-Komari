@@ -17,13 +17,21 @@
       "last 1 safari version"
     ]
   },
+  "engines": {
+    "node": ">=18.17.0",
+    "bun": ">=1.0.0"
+  },
   "scripts": {
     "dev": "bun run next dev --turbopack",
-    "build": "bun run next build",
-    "build:theme": "bun run next build && bun run scripts/build-theme.js",
-    "build:theme:zip": "bun run next build && bun run scripts/build-theme.js",
+    "build": "NODE_OPTIONS='--max-old-space-size=4096' bun run next build",
+    "build:fast": "NODE_OPTIONS='--max-old-space-size=4096' NEXT_TELEMETRY_DISABLED=1 bun run next build",
+    "build:ultra": "NODE_OPTIONS='--max-old-space-size=4096' NEXT_TELEMETRY_DISABLED=1 SKIP_ENV_VALIDATION=true bun run next build",
+    "build:theme": "bun run build:ultra && bun run scripts/build-theme.js",
+    "build:theme:zip": "bun run build:ultra && bun run scripts/build-theme.js",
     "start": "bun run next start",
-    "lint": "bun run next lint"
+    "lint": "bun run next lint",
+    "clean": "rm -rf .next out dist",
+    "build:analyze": "ANALYZE=true bun run build"
   },
   "dependencies": {
     "@radix-ui/react-icons": "^1.3.2",

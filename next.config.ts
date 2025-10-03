@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     // 现代浏览器优化
-    optimizePackageImports: ['lucide-react'],
+    optimizePackageImports: ['lucide-react', '@radix-ui/react-icons'],
   },
   webpack: (config, { dev, isServer }) => {
     if (!dev && !isServer) {
@@ -56,15 +56,49 @@ const nextConfig: NextConfig = {
         usedExports: true,
         sideEffects: false,
         minimize: true,
+        // 启用并行压缩
+        minimizer: config.optimization.minimizer?.map((plugin: any) => {
+          if (plugin.constructor.name === 'TerserPlugin') {
+            return new plugin.constructor({
+              ...plugin.options,
+              parallel: true,
+              terserOptions: {
+                ...plugin.options.terserOptions,
+                compress: {
+                  ...plugin.options.terserOptions?.compress,
+                  drop_console: true,
+                  drop_debugger: true,
+                },
+              },
+            });
+          }
+          return plugin;
+        }),
         // 针对现代浏览器的chunk分割
         splitChunks: {
           ...config.optimization.splitChunks,
+          maxInitialRequests: 30,
+          maxAsyncRequests: 30,
           cacheGroups: {
             ...config.optimization.splitChunks?.cacheGroups,
-            modern: {
-              name: 'modern',
+            vendor: {
+              name: 'vendor',
               test: /[\\/]node_modules[\\/]/,
-              priority: 30,
+              priority: 10,
+              chunks: 'all',
+              enforce: true,
+            },
+            react: {
+              name: 'react',
+              test: /[\\/]node_modules[\\/](react|react-dom)[\\/]/,
+              priority: 20,
+              chunks: 'all',
+              enforce: true,
+            },
+            ui: {
+              name: 'ui',
+              test: /[\\/]node_modules[\\/](@radix-ui|lucide-react)[\\/]/,
+              priority: 25,
               chunks: 'all',
               enforce: true,
             },
