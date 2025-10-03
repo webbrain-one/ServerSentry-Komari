@@ -1,5 +1,4 @@
 // import { config } from './config';
-import { normalizeVirtualizationLabel } from './utils';
 
 // 定义服务器类型
 export interface Server {
@@ -53,122 +52,7 @@ export interface StatsResponse {
   servers: Server[];
 }
 
-/**
- * 获取所有服务器状态 - 使用原生fetch
- */
-export const getServersStatus = async (): Promise<StatsResponse> => {
-  try {
-    const rpcCall = async <T = unknown>(method: string, params?: unknown): Promise<T> => {
-      const res = await fetch('api/rpc2', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method, params }),
-        next: { revalidate: 1 }
-      });
-      if (!res.ok) throw new Error(`RPC HTTP ${res.status}`);
-      const payload = await res.json();
-      if (payload?.error) throw new Error(`RPC ${method} ${payload.error.code}: ${payload.error.message}`);
-      return payload.result as T;
-    };
-
-    // 1) 获取节点基础信息
-    type NodeBase = {
-      uuid: string;
-      name?: string;
-      group?: string;
-      region?: string;
-      weight?: number;
-      public_remark?: string;
-      virtualization?: string;
-      arch?: string;
-      ipv4?: string;
-      ipv6?: string;
-    };
-    type NodesResp = Record<string, NodeBase> | NodeBase[] | NodeBase;
-
-    const nodes = await rpcCall<NodesResp>('common:getNodes');
-    const nodesMap: Record<string, NodeBase> = Array.isArray(nodes)
-      ? (nodes as NodeBase[]).reduce<Record<string, NodeBase>>((acc, n) => {
-          if (n && n.uuid) acc[n.uuid] = n;
-          return acc;
-        }, {})
-      : (typeof nodes === 'object' && nodes !== null && 'uuid' in (nodes as object))
-        ? { [(nodes as NodeBase).uuid]: (nodes as NodeBase) }
-        : (nodes as Record<string, NodeBase>);
-
-    // 2) 获取最新状态（全部）
-    type LatestStatusMap = Record<string, {
-      client: string; time: string; cpu: number; ram: number; ram_total: number; swap: number; swap_total: number;
-      load: number; load5: number; load15: number; temp?: number; disk: number; disk_total: number; net_in: number;
-      net_out: number; net_total_up: number; net_total_down: number; process: number; connections: number; connections_udp: number; online: boolean; uptime: number;
-    }>;
-    const latest = await rpcCall<LatestStatusMap>('common:getNodesLatestStatus');
-
-    // 3) 组装为主题需要的结构
-    const servers: Server[] = Object.entries(latest || {}).map(([uuid, s]) => {
-      const base: NodeBase = nodesMap[uuid] || { uuid };
-      const name = base.name || uuid;
-      const alias = base.public_remark || name;
-      const location = (base.region && String(base.region).trim()) || base.group || '未知地区';
-      const weight = typeof base.weight === 'number' ? base.weight : 0;
-      const latestTs = s.time ? Date.parse(s.time) : 0;
-      const isFresh = latestTs > 0 && (Date.now() - latestTs) < 120_000; // 2分钟内视为在线
-      const online = (typeof s.online === 'boolean') ? s.online : isFresh;
-
-      // 判断 IP 地址存在性（不显示具体地址，只判断是否存在）
-      const hasIPv4 = Boolean(base.ipv4 && base.ipv4.trim() !== '');
-      const hasIPv6 = Boolean(base.ipv6 && base.ipv6.trim() !== '');
-      const online4 = online && hasIPv4;
-      const online6 = online && hasIPv6;
-
-      const uptimeSeconds = s.uptime ?? 0; // 从 RPC 数据获取运行时间（秒）
-      const uptime = uptimeSeconds > 0 ? `${Math.floor(uptimeSeconds)}s` : '';
-
-      // 规范化类型显示
-      const normalizedType = normalizeVirtualizationLabel(base.virtualization, base.arch);
-
-      return {
-        name,
-        alias,
-        type: normalizedType,
-        location,
-        online,
-        online4,
-        online6,
-        uptime,
-        load_1: s.load ?? 0,
-        load_5: s.load5 ?? 0,
-        load_15: s.load15 ?? 0,
-        network_rx: s.net_in ?? 0,
-        network_tx: s.net_out ?? 0,
-        network_in: s.net_total_down ?? 0,
-        network_out: s.net_total_up ?? 0,
-        cpu: s.cpu ?? 0,
-        memory_total: s.ram_total ?? 0,
-        memory_used: s.ram ?? 0,
-        swap_total: s.swap_total ?? 0,
-        swap_used: s.swap ?? 0,
-        hdd_total: s.disk_total ?? 0,
-        hdd_used: s.disk ?? 0,
-        labels: '',
-        weight,
-        custom: '',
-        gid: uuid,
-        latest_ts: latestTs || undefined,
-        si: true,
-        // 以下可选字段保持未赋值
-      } as Server;
-    });
-
-    // 使用秒级时间戳，便于与 formatDateTime 对齐
-    const updated = Math.floor(Date.now() / 1000);
-    return { updated, servers };
-  } catch (error) {
-    console.error('获取服务器状态失败:', error);
-    // 返回空数据但不中断前端渲染
-    return { updated: Math.floor(Date.now() / 1000), servers: [] };
-  }
-};
+// 历史 REST/RPC 拉取聚合状态的实现已删除，实时数据改由 WebSocket 提供
 
 
 /**
@@ -235,33 +119,16 @@ export interface KomariResponse<T = unknown> {
  */
 export const getKomariPublicInfo = async (): Promise<KomariResponse<{ sitename?: string; description?: string }>> => {
   try {
-    const response = await fetch('api/rpc2', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: Date.now(),
-        method: 'common:getPublicInfo'
-      }),
-      next: {
-        revalidate: 1
-      }
-    });
-
+    const response = await fetch('/api/public', { next: { revalidate: 1 } });
     if (!response.ok) {
       return { status: 'error', message: `HTTP ${response.status}` };
     }
-
     const payload = await response.json();
-    if (payload && payload.result) {
-      return { status: 'success', data: payload.result };
+    // 兼容形如 { status, message, data } 的结构
+    if (payload && payload.status === 'success') {
+      return { status: 'success', data: payload.data };
     }
-    if (payload && payload.error) {
-      return { status: 'error', message: payload.error.message || 'RPC error' };
-    }
-    return { status: 'error', message: 'Unexpected RPC response' };
+    return { status: 'error', message: payload?.message || 'Unexpected response' };
   } catch (error) {
     console.error('获取 Komari 公开信息失败:', error);
     return { status: 'error', message: (error as Error).message };
