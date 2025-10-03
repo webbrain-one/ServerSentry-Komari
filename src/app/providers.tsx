@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { ThemeProvider } from 'next-themes';
+import { SiteInfoProvider } from '@/contexts/site-info-context';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
@@ -19,7 +20,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
         system: 'system'
       }}
     >
-      {children}
+      <SiteInfoProvider>
+        {children}
+      </SiteInfoProvider>
     </ThemeProvider>
   );
 }

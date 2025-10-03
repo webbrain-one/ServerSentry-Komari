@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { config } from '@/lib/config';
-import { useSiteInfo } from '@/hooks/use-site-info';
+import { useSiteInfo } from '@/contexts/site-info-context';
 
 // 独立的GitHub链接组件
 const GitHubLink = () => (

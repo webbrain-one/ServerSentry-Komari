@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
 import { getKomariPublicInfo } from '@/lib/api';
 
 export interface SiteInfo {
@@ -8,18 +8,7 @@ export interface SiteInfo {
   description?: string;
 }
 
-export interface UseSiteInfoOptions {
-  /** 轮询间隔时间（毫秒），默认5分钟 */
-  interval?: number;
-  /** 请求超时时间（毫秒），默认5秒 */
-  timeout?: number;
-  /** 是否启用轮询，默认true */
-  enablePolling?: boolean;
-  /** 是否立即执行一次请求，默认true */
-  immediate?: boolean;
-}
-
-export interface UseSiteInfoReturn {
+export interface SiteInfoContextValue {
   /** 站点信息 */
   siteInfo: SiteInfo | null;
   /** 是否正在加载 */
@@ -32,18 +21,32 @@ export interface UseSiteInfoReturn {
   lastUpdated: number | null;
 }
 
-/**
- * 站点信息 Hook
- * 统一处理站点信息的获取、缓存、轮询和错误处理
- */
-export function useSiteInfo(options: UseSiteInfoOptions = {}): UseSiteInfoReturn {
-  const {
-    interval = 5 * 60 * 1000, // 5分钟
-    timeout = 5000, // 5秒
-    enablePolling = true,
-    immediate = true
-  } = options;
+const SiteInfoContext = createContext<SiteInfoContextValue | null>(null);
 
+export interface SiteInfoProviderProps {
+  children: React.ReactNode;
+  /** 轮询间隔时间（毫秒），默认5分钟 */
+  interval?: number;
+  /** 请求超时时间（毫秒），默认5秒 */
+  timeout?: number;
+  /** 是否启用轮询，默认true */
+  enablePolling?: boolean;
+  /** 是否立即执行一次请求，默认true */
+  immediate?: boolean;
+}
+
+/**
+ * 站点信息 Provider
+ * 统一管理站点信息的获取、缓存、轮询和错误处理
+ * 确保整个应用只有一个站点信息实例，避免重复请求
+ */
+export function SiteInfoProvider({
+  children,
+  interval = 5 * 60 * 1000, // 5分钟
+  timeout = 5000, // 5秒
+  enablePolling = true,
+  immediate = true
+}: SiteInfoProviderProps) {
   const [siteInfo, setSiteInfo] = useState<SiteInfo | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -173,11 +176,31 @@ export function useSiteInfo(options: UseSiteInfoOptions = {}): UseSiteInfoReturn
     };
   }, [setupPolling]);
 
-  return {
+  const contextValue: SiteInfoContextValue = {
     siteInfo,
     loading,
     error,
     refresh,
     lastUpdated
   };
+
+  return (
+    <SiteInfoContext.Provider value={contextValue}>
+      {children}
+    </SiteInfoContext.Provider>
+  );
+}
+
+/**
+ * 使用站点信息的 Hook
+ * 必须在 SiteInfoProvider 内部使用
+ */
+export function useSiteInfo(): SiteInfoContextValue {
+  const context = useContext(SiteInfoContext);
+  
+  if (!context) {
+    throw new Error('useSiteInfo must be used within a SiteInfoProvider');
+  }
+  
+  return context;
 }

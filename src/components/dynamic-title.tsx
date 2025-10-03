@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useSiteInfo } from '@/hooks/use-site-info';
+import { useSiteInfo } from '@/contexts/site-info-context';
 
 interface DynamicTitleProps {
   fallbackTitle?: string;
