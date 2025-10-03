@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { getKomariPublicInfo } from '@/lib/api';
 
 export interface SiteInfo {
@@ -11,8 +11,10 @@ export interface SiteInfo {
 export interface SiteInfoContextValue {
   /** 站点信息 */
   siteInfo: SiteInfo | null;
-  /** 是否正在加载 */
+  /** 是否正在加载（仅用于首轮加载） */
   loading: boolean;
+  /** 是否正在刷新（用于轮询更新） */
+  isRefreshing: boolean;
   /** 错误信息 */
   error: string | null;
   /** 手动刷新站点信息 */
@@ -49,13 +51,15 @@ export function SiteInfoProvider({
 }: SiteInfoProviderProps) {
   const [siteInfo, setSiteInfo] = useState<SiteInfo | null>(null);
   const [loading, setLoading] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
 
   // 使用 ref 来存储 AbortController，避免闭包问题
   const abortControllerRef = useRef<AbortController | null>(null);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isFetchingRef = useRef<boolean>(false);
 
   // 清理函数
   const cleanup = useCallback(() => {
@@ -74,13 +78,20 @@ export function SiteInfoProvider({
   }, []);
 
   // 获取站点信息的函数
-  const fetchSiteInfo = useCallback(async (): Promise<void> => {
+  const fetchSiteInfo = useCallback(async (isInitialLoad: boolean = false): Promise<void> => {
     // 如果正在加载，跳过本次请求
-    if (loading) {
+    if (isFetchingRef.current) {
       return;
     }
 
-    setLoading(true);
+    isFetchingRef.current = true;
+
+    // 只在首轮加载时设置 loading，轮询时使用 isRefreshing
+    if (isInitialLoad) {
+      setLoading(true);
+    } else {
+      setIsRefreshing(true);
+    }
     setError(null);
 
     // 创建新的 AbortController
@@ -124,15 +135,23 @@ export function SiteInfoProvider({
         console.debug('获取站点信息失败:', err);
       }
     } finally {
-      setLoading(false);
+      // 根据加载类型重置对应的状态
+      if (isInitialLoad) {
+        setLoading(false);
+      } else {
+        setIsRefreshing(false);
+      }
+      isFetchingRef.current = false;
       abortControllerRef.current = null;
     }
-  }, [loading, timeout]);
+  }, [timeout]);
 
   // 手动刷新函数
   const refresh = useCallback(async (): Promise<void> => {
-    await fetchSiteInfo();
-  }, [fetchSiteInfo]);
+    // 手动刷新时，如果已有数据则使用 isRefreshing，否则使用 loading
+    const isInitialLoad = siteInfo === null;
+    await fetchSiteInfo(isInitialLoad);
+  }, [fetchSiteInfo, siteInfo]);
 
   // 设置轮询
   const setupPolling = useCallback(() => {
@@ -147,14 +166,16 @@ export function SiteInfoProvider({
 
     // 设置新的轮询
     intervalRef.current = setInterval(() => {
-      fetchSiteInfo();
+      // 轮询时使用 isRefreshing 状态，避免UI闪烁
+      fetchSiteInfo(false);
     }, interval);
   }, [enablePolling, interval, fetchSiteInfo]);
 
-  // 初始化效果
+  // 初始化效果 - 合并原来的两个 useEffect
   useEffect(() => {
     if (immediate) {
-      fetchSiteInfo();
+      // 初始加载使用 loading 状态
+      fetchSiteInfo(true);
     }
 
     setupPolling();
@@ -165,24 +186,14 @@ export function SiteInfoProvider({
     };
   }, [immediate, fetchSiteInfo, setupPolling, cleanup]);
 
-  // 当选项变化时重新设置轮询
-  useEffect(() => {
-    setupPolling();
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-    };
-  }, [setupPolling]);
-
-  const contextValue: SiteInfoContextValue = {
+  const contextValue: SiteInfoContextValue = useMemo(() => ({
     siteInfo,
     loading,
+    isRefreshing,
     error,
     refresh,
     lastUpdated
-  };
+  }), [siteInfo, loading, isRefreshing, error, refresh, lastUpdated]);
 
   return (
     <SiteInfoContext.Provider value={contextValue}>
@@ -197,10 +208,10 @@ export function SiteInfoProvider({
  */
 export function useSiteInfo(): SiteInfoContextValue {
   const context = useContext(SiteInfoContext);
-  
+
   if (!context) {
     throw new Error('useSiteInfo must be used within a SiteInfoProvider');
   }
-  
+
   return context;
 }
