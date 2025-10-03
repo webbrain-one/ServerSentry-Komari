@@ -75,7 +75,8 @@ export const DashboardStats: React.FC = () => {
 
   const lastUpdated = useMemo(() => {
     if (!data?.updated) return '未知';
-    return formatDateTime(data.updated);
+    // 将秒级时间戳转换为毫秒级
+    return formatDateTime(data.updated * 1000);
   }, [data?.updated]);
 
   // 加载中状态

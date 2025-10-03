@@ -3,6 +3,7 @@ import "./globals.css";
 import { config } from "@/lib/config";
 import { Providers } from "./providers";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { DynamicTitle } from "@/components/dynamic-title";
 
 export async function generateMetadata(): Promise<Metadata> {
   // 静态导出场景下使用本地配置，避免在客户端发起 /api/public 请求
@@ -52,7 +53,13 @@ export default function RootLayout({
         }} />
       </head>
       <body className="min-h-screen bg-background font-sans antialiased">
-        <Providers>{children}</Providers>
+        <Providers>
+          <DynamicTitle
+            fallbackTitle={config.siteTitle}
+            fallbackDescription={config.siteDescription}
+          />
+          {children}
+        </Providers>
         <SpeedInsights />
       </body>
     </html>

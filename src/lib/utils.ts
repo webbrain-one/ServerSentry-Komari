@@ -7,11 +7,11 @@ export function cn(...inputs: ClassValue[]) {
 
 /**
  * 格式化时间戳为字符串 - 使用原生Intl.DateTimeFormat
- * @param timestamp Unix时间戳（秒）
+ * @param timestamp Unix时间戳（毫秒）
  * @returns 格式化后的时间字符串
  */
 export function formatDateTime(timestamp: number): string {
-  const date = new Date(timestamp * 1000);
+  const date = new Date(timestamp);
 
   return new Intl.DateTimeFormat('zh-CN', {
     year: 'numeric',
