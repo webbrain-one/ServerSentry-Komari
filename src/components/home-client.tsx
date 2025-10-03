@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, Suspense, lazy } from 'react';
-import { Navbar } from '@/components/navbar';
-import { Footer } from '@/components/footer';
+import { ClientNavbar } from '@/components/client-navbar';
+import { ServerFooter } from '@/components/server-footer';
 import { DashboardStats } from '@/components/dashboard-stats';
 import { useRegionData } from '@/hooks/use-region-data';
 
@@ -36,7 +36,7 @@ export function HomeClient({ siteInfo }: HomeClientProps) {
 
   return (
     <div className="flex flex-col min-h-screen smooth-scroll" suppressHydrationWarning>
-      <Navbar siteInfo={siteInfo} />
+      <ClientNavbar fallbackTitle={siteInfo?.sitename} />
       <main className="flex-1 flex flex-col items-center smooth-scroll">
         <div className="w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-6 space-y-10 content-container">
           <DashboardStats />
@@ -84,7 +84,7 @@ export function HomeClient({ siteInfo }: HomeClientProps) {
           </div>
         </div>
       </main>
-      <Footer />
+      <ServerFooter />
     </div>
   );
 }
