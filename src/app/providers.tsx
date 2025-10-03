@@ -3,6 +3,7 @@
 import React from 'react';
 import { ThemeProvider } from 'next-themes';
 import { SiteInfoProvider } from '@/contexts/site-info-context';
+import { RpcConfigProvider } from '@/contexts/rpc-config-context';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
@@ -20,9 +21,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
         system: 'system'
       }}
     >
-      <SiteInfoProvider>
-        {children}
-      </SiteInfoProvider>
+      <RpcConfigProvider>
+        <SiteInfoProvider>
+          {children}
+        </SiteInfoProvider>
+      </RpcConfigProvider>
     </ThemeProvider>
   );
 }

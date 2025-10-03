@@ -2,24 +2,8 @@
   "name": "ServerSentry Komari",
   "short": "ServerSentry",
   "description": "基于 Next.js 的现代化服务器监控主题",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "author": "Asahina1096",
   "url": "https://github.com/Asahina1096/ServerSentry-Komari",
-  "preview": "preview.png",
-  "configuration": {
-    "type": "managed",
-    "data": [
-      {
-        "name": "主题设置",
-        "type": "title"
-      },
-      {
-        "key": "refreshInterval",
-        "name": "数据刷新间隔",
-        "type": "number",
-        "default": 2000,
-        "help": "数据刷新间隔（毫秒），建议2000-5000"
-      }
-    ]
-  }
+  "preview": "preview.png"
 }

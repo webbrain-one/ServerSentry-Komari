@@ -11,7 +11,7 @@ export const config = {
   /**
    * 数据刷新间隔（毫秒）
    */
-  refreshInterval: 2000,
+  refreshInterval: 1000,
 
   /**
    * 网站标题 - 将从komari公开信息中获取

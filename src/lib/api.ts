@@ -1,4 +1,8 @@
-// import { config } from './config';
+import { rpcAdapter } from './rpc-adapter';
+import type { MeInfo, VersionInfo, Client, NodeStatus } from './rpc-types';
+
+// 重新导出 RPC 类型
+export type { Client, NodeStatus, PublicInfo, MeInfo, VersionInfo } from './rpc-types';
 
 // 定义服务器类型
 export interface Server {
@@ -115,24 +119,113 @@ export interface KomariResponse<T = unknown> {
 
 /**
  * 获取 Komari 公开信息（站点名、描述等）
+ * 优先使用 RPC 接口，失败时回退到 REST API
  * 返回结构与页面期望保持一致：{ status, data }
  * @param baseUrl 可选的基URL，用于服务端渲染时构建绝对路径
  */
 export const getKomariPublicInfo = async (baseUrl?: string): Promise<KomariResponse<{ sitename?: string; description?: string }>> => {
   try {
-    const url = baseUrl ? `${baseUrl}/api/public` : '/api/public';
-    const response = await fetch(url, { next: { revalidate: 1 } });
-    if (!response.ok) {
-      return { status: 'error', message: `HTTP ${response.status}` };
-    }
-    const payload = await response.json();
-    // 兼容形如 { status, message, data } 的结构
-    if (payload && payload.status === 'success') {
-      return { status: 'success', data: payload.data };
-    }
-    return { status: 'error', message: payload?.message || 'Unexpected response' };
+    // 优先使用 RPC 接口
+    const publicInfo = await rpcAdapter.getPublicInfo();
+
+    return {
+      status: 'success',
+      data: {
+        sitename: publicInfo.sitename,
+        description: publicInfo.description
+      }
+    };
   } catch (error) {
     console.error('获取 Komari 公开信息失败:', error);
-    return { status: 'error', message: (error as Error).message };
+
+    // RPC 失败时的回退逻辑
+    try {
+      const url = baseUrl ? `${baseUrl}/api/public` : '/api/public';
+      const response = await fetch(url, { next: { revalidate: 1 } });
+      if (!response.ok) {
+        return { status: 'error', message: `HTTP ${response.status}` };
+      }
+      const payload = await response.json();
+      // 兼容形如 { status, message, data } 的结构
+      if (payload && payload.status === 'success') {
+        return { status: 'success', data: payload.data };
+      }
+      return { status: 'error', message: payload?.message || 'Unexpected response' };
+    } catch (fallbackError) {
+      return { status: 'error', message: (fallbackError as Error).message };
+    }
   }
+};
+
+/**
+ * 获取当前用户信息
+ * 优先使用 RPC 接口，失败时回退到 REST API
+ */
+export const getMeInfo = async (): Promise<MeInfo> => {
+  return rpcAdapter.getMe();
+};
+
+/**
+ * 获取版本信息
+ * 优先使用 RPC 接口，失败时回退到 REST API
+ */
+export const getVersionInfo = async (): Promise<VersionInfo> => {
+  return rpcAdapter.getVersion();
+};
+
+/**
+ * 获取节点信息
+ * 优先使用 RPC 接口，失败时回退到 REST API
+ */
+export const getNodesInfo = async (uuid?: string): Promise<Client | Record<string, Client>> => {
+  return rpcAdapter.getNodes(uuid ? { uuid } : undefined);
+};
+
+/**
+ * 获取节点最新状态
+ * 优先使用 RPC 接口，失败时回退到 REST API
+ */
+export const getNodesLatestStatus = async (uuid?: string, uuids?: string[]): Promise<Record<string, NodeStatus>> => {
+  return rpcAdapter.getNodesLatestStatus({ uuid, uuids });
+};
+
+/**
+ * 将 RPC 的 Client 对象转换为 Server 对象
+ * 用于兼容现有的 Server 接口
+ */
+export const convertClientToServer = (client: Client, status?: NodeStatus): Server => {
+  const hasIPv4 = Boolean(client.ipv4 && String(client.ipv4).trim() !== '');
+  const hasIPv6 = Boolean(client.ipv6 && String(client.ipv6).trim() !== '');
+  const isOnline = status?.online ?? false;
+
+  return {
+    name: client.name,
+    alias: client.public_remark || client.name,
+    type: client.virtualization || '',
+    location: client.region || client.group || '未知地区',
+    online: isOnline,
+    online4: isOnline && hasIPv4,
+    online6: isOnline && hasIPv6,
+    uptime: status ? `${Math.floor(status.time ? Date.parse(status.time) / 1000 : 0)}s` : '',
+    load_1: status?.load ?? 0,
+    load_5: status?.load5 ?? 0,
+    load_15: status?.load15 ?? 0,
+    network_rx: status?.net_out ?? 0,
+    network_tx: status?.net_in ?? 0,
+    network_in: status?.net_total_down ?? 0,
+    network_out: status?.net_total_up ?? 0,
+    cpu: status?.cpu ?? 0,
+    memory_total: status?.ram_total ?? client.mem_total,
+    memory_used: status?.ram ?? 0,
+    swap_total: status?.swap_total ?? client.swap_total,
+    swap_used: status?.swap ?? 0,
+    hdd_total: status?.disk_total ?? client.disk_total,
+    hdd_used: status?.disk ?? 0,
+    labels: client.tags || '',
+    weight: client.weight,
+    custom: '',
+    gid: client.uuid,
+    latest_ts: status?.time ? Date.parse(status.time) : Date.now(),
+    si: true,
+  };
 };

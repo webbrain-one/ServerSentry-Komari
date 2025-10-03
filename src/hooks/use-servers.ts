@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StatsResponse, Server } from '@/lib/api';
+import { getNodesInfo } from '@/lib/api';
 import { config } from '@/lib/config';
 
 /**
- * 使用 WebSocket(`/api/clients`) 实时获取服务器状态；
- * 首次加载通过 REST(`/api/nodes`) 拉取节点基础信息作为元数据。
- * RPC 未覆盖的接口仍保持使用 REST API（此 Hook 不涉及）。
+ * 使用 RPC 接口获取服务器状态，同时保持 WebSocket 实时更新
+ * 优先使用 RPC 接口获取节点信息和状态，失败时回退到 REST API
  */
 export const useServers = () => {
   const [data, setData] = useState<StatsResponse | undefined>(undefined);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<Error | null>(null);
-  // 节点基础信息（来自 /api/nodes）
+  const [useRpc, setUseRpc] = useState<boolean>(true);
+
+  // 节点基础信息（来自 RPC 或 REST）
   type NodeBase = {
     uuid: string;
     name?: string;
@@ -28,32 +30,89 @@ export const useServers = () => {
   const wsRef = useRef<WebSocket | null>(null);
   const timerRef = useRef<number | null>(null);
 
-  // 拉取节点基础信息（名称、分组、地区、权重、IP 等）
+  // 拉取节点基础信息（优先使用 RPC，失败时回退到 REST）
   useEffect(() => {
     let cancelled = false;
     const fetchNodes = async () => {
       try {
-        const res = await fetch('/api/nodes');
-        if (!res.ok) return;
-        const payload = await res.json();
-        const list: unknown = payload?.data;
-        const arr = Array.isArray(list) ? (list as NodeBase[]) : [];
-        const map: Record<string, NodeBase> = {};
-        for (const n of arr) {
-          if (n && typeof n.uuid === 'string') {
-            map[n.uuid] = n;
+        if (useRpc) {
+          // 使用 RPC 接口
+          const nodesData = await getNodesInfo();
+          const map: Record<string, NodeBase> = {};
+
+          if (Array.isArray(nodesData)) {
+            // 如果是数组格式，转换为映射
+            for (const node of nodesData) {
+              if (node && typeof node.uuid === 'string') {
+                map[node.uuid] = {
+                  uuid: node.uuid,
+                  name: node.name,
+                  public_remark: node.public_remark,
+                  region: node.region,
+                  group: node.group,
+                  weight: node.weight,
+                  virtualization: node.virtualization,
+                  arch: node.arch,
+                  ipv4: node.ipv4,
+                  ipv6: node.ipv6,
+                };
+              }
+            }
+          } else if (typeof nodesData === 'object' && nodesData !== null) {
+            // 如果是对象格式，直接使用
+            for (const [uuid, node] of Object.entries(nodesData)) {
+              if (node && typeof node.uuid === 'string') {
+                map[uuid] = {
+                  uuid: node.uuid,
+                  name: node.name,
+                  public_remark: node.public_remark,
+                  region: node.region,
+                  group: node.group,
+                  weight: node.weight,
+                  virtualization: node.virtualization,
+                  arch: node.arch,
+                  ipv4: node.ipv4,
+                  ipv6: node.ipv6,
+                };
+              }
+            }
+          }
+
+          if (!cancelled) {
+            nodesMapRef.current = map;
+            console.log('RPC nodes loaded:', Object.keys(map).length);
+          }
+        } else {
+          // 回退到 REST API
+          const res = await fetch('/api/nodes');
+          if (!res.ok) return;
+          const payload = await res.json();
+          const list: unknown = payload?.data;
+          const arr = Array.isArray(list) ? (list as NodeBase[]) : [];
+          const map: Record<string, NodeBase> = {};
+          for (const n of arr) {
+            if (n && typeof n.uuid === 'string') {
+              map[n.uuid] = n;
+            }
+          }
+          if (!cancelled) {
+            nodesMapRef.current = map;
+            console.log('REST nodes loaded:', Object.keys(map).length);
           }
         }
-        if (!cancelled) nodesMapRef.current = map;
-      } catch {
-        // 忽略，继续仅用 WS 数据
+      } catch (error) {
+        console.warn('Failed to fetch nodes:', error);
+        if (useRpc) {
+          // RPC 失败，尝试回退到 REST
+          setUseRpc(false);
+        }
       }
     };
     fetchNodes();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [useRpc]);
 
   // 建立 WebSocket 并定时请求最新数据
   useEffect(() => {
