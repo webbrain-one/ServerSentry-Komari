@@ -116,10 +116,12 @@ export interface KomariResponse<T = unknown> {
 /**
  * 获取 Komari 公开信息（站点名、描述等）
  * 返回结构与页面期望保持一致：{ status, data }
+ * @param baseUrl 可选的基URL，用于服务端渲染时构建绝对路径
  */
-export const getKomariPublicInfo = async (): Promise<KomariResponse<{ sitename?: string; description?: string }>> => {
+export const getKomariPublicInfo = async (baseUrl?: string): Promise<KomariResponse<{ sitename?: string; description?: string }>> => {
   try {
-    const response = await fetch('/api/public', { next: { revalidate: 1 } });
+    const url = baseUrl ? `${baseUrl}/api/public` : '/api/public';
+    const response = await fetch(url, { next: { revalidate: 1 } });
     if (!response.ok) {
       return { status: 'error', message: `HTTP ${response.status}` };
     }

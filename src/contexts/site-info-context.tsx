@@ -60,6 +60,8 @@ export function SiteInfoProvider({
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isFetchingRef = useRef<boolean>(false);
+  // 当前活动请求的唯一标识，用于防止并发请求
+  const currentRequestTokenRef = useRef<number | null>(null);
 
   // 清理函数
   const cleanup = useCallback(() => {
@@ -84,6 +86,9 @@ export function SiteInfoProvider({
       return;
     }
 
+    // 生成当前请求的唯一标识
+    const requestToken = Date.now();
+    currentRequestTokenRef.current = requestToken;
     isFetchingRef.current = true;
 
     // 只在首轮加载时设置 loading，轮询时使用 isRefreshing
@@ -135,19 +140,35 @@ export function SiteInfoProvider({
         console.debug('获取站点信息失败:', err);
       }
     } finally {
-      // 根据加载类型重置对应的状态
-      if (isInitialLoad) {
-        setLoading(false);
-      } else {
-        setIsRefreshing(false);
+      // 只在当前请求token匹配时才重置状态，防止被abort的旧请求覆盖新请求状态
+      if (currentRequestTokenRef.current === requestToken) {
+        // 根据加载类型重置对应的状态
+        if (isInitialLoad) {
+          setLoading(false);
+        } else {
+          setIsRefreshing(false);
+        }
+        isFetchingRef.current = false;
+        currentRequestTokenRef.current = null;
+        abortControllerRef.current = null;
       }
-      isFetchingRef.current = false;
-      abortControllerRef.current = null;
+      // 如果请求被取消，也要清理 abortControllerRef
+      else if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
     }
   }, [timeout]);
 
   // 手动刷新函数
   const refresh = useCallback(async (): Promise<void> => {
+    // 手动刷新时，先取消当前请求，确保能获取最新数据
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+
+    // 等待一小段时间确保取消操作完成
+    await new Promise(resolve => setTimeout(resolve, 10));
+
     // 手动刷新时，如果已有数据则使用 isRefreshing，否则使用 loading
     const isInitialLoad = siteInfo === null;
     await fetchSiteInfo(isInitialLoad);

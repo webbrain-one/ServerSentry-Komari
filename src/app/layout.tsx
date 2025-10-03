@@ -1,12 +1,37 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import "./globals.css";
 import { config } from "@/lib/config";
 import { Providers } from "./providers";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { DynamicTitle } from "@/components/dynamic-title";
+import { getKomariPublicInfo } from "@/lib/api";
 
 export async function generateMetadata(): Promise<Metadata> {
-  // 静态导出场景下使用本地配置，避免在客户端发起 /api/public 请求
+  try {
+    // 获取请求头信息来构建绝对URL
+    const headersList = await headers();
+    const host = headersList.get('host');
+    const protocol = headersList.get('x-forwarded-proto') || 'http';
+
+    // 构建绝对URL用于服务端请求
+    const baseUrl = host ? `${protocol}://${host}` : undefined;
+
+    // 尝试从 /api/public 获取动态站点信息
+    const response = await getKomariPublicInfo(baseUrl);
+
+    if (response.status === 'success' && response.data) {
+      return {
+        title: response.data.sitename || config.siteTitle,
+        description: response.data.description || config.siteDescription,
+      };
+    }
+  } catch (error) {
+    // API 调用失败时，记录错误但不抛出异常
+    console.debug('获取动态站点信息失败，使用静态配置:', error);
+  }
+
+  // 回退到静态配置
   return {
     title: config.siteTitle,
     description: config.siteDescription,
