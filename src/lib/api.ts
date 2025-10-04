@@ -1,9 +1,15 @@
-import { rpcAdapter } from './rpc-adapter';
-import type { MeInfo, VersionInfo, Client, NodeStatus } from './rpc-types';
-import { normalizeVirtualizationLabel } from './utils';
+import { rpcAdapter } from "./rpc-adapter";
+import type { MeInfo, VersionInfo, Client, NodeStatus } from "./rpc-types";
+import { normalizeVirtualizationLabel } from "./utils";
 
 // 重新导出 RPC 类型
-export type { Client, NodeStatus, PublicInfo, MeInfo, VersionInfo } from './rpc-types';
+export type {
+  Client,
+  NodeStatus,
+  PublicInfo,
+  MeInfo,
+  VersionInfo,
+} from "./rpc-types";
 
 // 定义服务器类型
 export interface Server {
@@ -59,7 +65,6 @@ export interface StatsResponse {
 
 // 历史 REST/RPC 拉取聚合状态的实现已删除，实时数据改由 WebSocket 提供
 
-
 /**
  * 地区分组类型
  */
@@ -77,7 +82,7 @@ export const groupServersByRegion = (servers: Server[]): RegionGroup[] => {
   const groups = new Map<string, Server[]>();
 
   servers.forEach((server) => {
-    const region = server.location || '未知地区';
+    const region = server.location || "未知地区";
     if (!groups.has(region)) {
       groups.set(region, []);
     }
@@ -89,9 +94,9 @@ export const groupServersByRegion = (servers: Server[]): RegionGroup[] => {
     .map(([region, servers]) => ({ region, servers }))
     .sort((a, b) => {
       // 将"未知地区"排到最后
-      if (a.region === '未知地区') return 1;
-      if (b.region === '未知地区') return -1;
-      return a.region.localeCompare(b.region, 'zh-CN');
+      if (a.region === "未知地区") return 1;
+      if (b.region === "未知地区") return -1;
+      return a.region.localeCompare(b.region, "zh-CN");
     });
 };
 
@@ -101,11 +106,13 @@ export const groupServersByRegion = (servers: Server[]): RegionGroup[] => {
  * @returns 地区列表
  */
 export const getUniqueRegions = (servers: Server[]): string[] => {
-  const regions = new Set(servers.map(server => server.location || '未知地区'));
+  const regions = new Set(
+    servers.map((server) => server.location || "未知地区")
+  );
   return Array.from(regions).sort((a, b) => {
-    if (a === '未知地区') return 1;
-    if (b === '未知地区') return -1;
-    return a.localeCompare(b, 'zh-CN');
+    if (a === "未知地区") return 1;
+    if (b === "未知地区") return -1;
+    return a.localeCompare(b, "zh-CN");
   });
 };
 
@@ -113,7 +120,7 @@ export const getUniqueRegions = (servers: Server[]): string[] => {
  * Komari 通用响应结构
  */
 export interface KomariResponse<T = unknown> {
-  status: 'success' | 'error';
+  status: "success" | "error";
   data?: T;
   message?: string;
 }
@@ -124,36 +131,41 @@ export interface KomariResponse<T = unknown> {
  * 返回结构与页面期望保持一致：{ status, data }
  * @param baseUrl 可选的基URL，用于服务端渲染时构建绝对路径
  */
-export const getKomariPublicInfo = async (baseUrl?: string): Promise<KomariResponse<{ sitename?: string; description?: string }>> => {
+export const getKomariPublicInfo = async (
+  baseUrl?: string
+): Promise<KomariResponse<{ sitename?: string; description?: string }>> => {
   try {
     // 优先使用 RPC 接口
     const publicInfo = await rpcAdapter.getPublicInfo();
 
     return {
-      status: 'success',
+      status: "success",
       data: {
         sitename: publicInfo.sitename,
-        description: publicInfo.description
-      }
+        description: publicInfo.description,
+      },
     };
   } catch (error) {
-    console.error('获取 Komari 公开信息失败:', error);
+    console.error("获取 Komari 公开信息失败:", error);
 
     // RPC 失败时的回退逻辑
     try {
-      const url = baseUrl ? `${baseUrl}/api/public` : '/api/public';
+      const url = baseUrl ? `${baseUrl}/api/public` : "/api/public";
       const response = await fetch(url, { next: { revalidate: 1 } });
       if (!response.ok) {
-        return { status: 'error', message: `HTTP ${response.status}` };
+        return { status: "error", message: `HTTP ${response.status}` };
       }
       const payload = await response.json();
       // 兼容形如 { status, message, data } 的结构
-      if (payload && payload.status === 'success') {
-        return { status: 'success', data: payload.data };
+      if (payload && payload.status === "success") {
+        return { status: "success", data: payload.data };
       }
-      return { status: 'error', message: payload?.message || 'Unexpected response' };
+      return {
+        status: "error",
+        message: payload?.message || "Unexpected response",
+      };
     } catch (fallbackError) {
-      return { status: 'error', message: (fallbackError as Error).message };
+      return { status: "error", message: (fallbackError as Error).message };
     }
   }
 };
@@ -178,7 +190,9 @@ export const getVersionInfo = async (): Promise<VersionInfo> => {
  * 获取节点信息
  * 优先使用 RPC 接口，失败时回退到 REST API
  */
-export const getNodesInfo = async (uuid?: string): Promise<Client | Record<string, Client>> => {
+export const getNodesInfo = async (
+  uuid?: string
+): Promise<Client | Record<string, Client>> => {
   return rpcAdapter.getNodes(uuid ? { uuid } : undefined);
 };
 
@@ -186,7 +200,10 @@ export const getNodesInfo = async (uuid?: string): Promise<Client | Record<strin
  * 获取节点最新状态
  * 优先使用 RPC 接口，失败时回退到 REST API
  */
-export const getNodesLatestStatus = async (uuid?: string, uuids?: string[]): Promise<Record<string, NodeStatus>> => {
+export const getNodesLatestStatus = async (
+  uuid?: string,
+  uuids?: string[]
+): Promise<Record<string, NodeStatus>> => {
   return rpcAdapter.getNodesLatestStatus({ uuid, uuids });
 };
 
@@ -194,20 +211,25 @@ export const getNodesLatestStatus = async (uuid?: string, uuids?: string[]): Pro
  * 将 RPC 的 Client 对象转换为 Server 对象
  * 用于兼容现有的 Server 接口
  */
-export const convertClientToServer = (client: Client, status?: NodeStatus): Server => {
-  const hasIPv4 = Boolean(client.ipv4 && String(client.ipv4).trim() !== '');
-  const hasIPv6 = Boolean(client.ipv6 && String(client.ipv6).trim() !== '');
+export const convertClientToServer = (
+  client: Client,
+  status?: NodeStatus
+): Server => {
+  const hasIPv4 = Boolean(client.ipv4 && String(client.ipv4).trim() !== "");
+  const hasIPv6 = Boolean(client.ipv6 && String(client.ipv6).trim() !== "");
   const isOnline = status?.online ?? false;
 
   return {
     name: client.name,
     alias: client.public_remark || client.name,
     type: normalizeVirtualizationLabel(client.virtualization, client.arch),
-    location: client.region || client.group || '未知地区',
+    location: client.region || client.group || "未知地区",
     online: isOnline,
     online4: isOnline && hasIPv4,
     online6: isOnline && hasIPv6,
-    uptime: status ? `${Math.floor(status.time ? Date.parse(status.time) / 1000 : 0)}s` : '',
+    uptime: status
+      ? `${Math.floor(status.time ? Date.parse(status.time) / 1000 : 0)}s`
+      : "",
     load_1: status?.load ?? 0,
     load_5: status?.load5 ?? 0,
     load_15: status?.load15 ?? 0,
@@ -222,9 +244,9 @@ export const convertClientToServer = (client: Client, status?: NodeStatus): Serv
     swap_used: status?.swap ?? 0,
     hdd_total: status?.disk_total ?? client.disk_total,
     hdd_used: status?.disk ?? 0,
-    labels: client.tags || '',
+    labels: client.tags || "",
     weight: client.weight,
-    custom: '',
+    custom: "",
     gid: client.uuid,
     latest_ts: status?.time ? Date.parse(status.time) : Date.now(),
     si: true,

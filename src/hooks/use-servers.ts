@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { StatsResponse, Server } from '@/lib/api';
-import { getNodesInfo } from '@/lib/api';
-import { config } from '@/lib/config';
-import { normalizeVirtualizationLabel } from '@/lib/utils';
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { StatsResponse, Server } from "@/lib/api";
+import { getNodesInfo } from "@/lib/api";
+import { config } from "@/lib/config";
+import { normalizeVirtualizationLabel } from "@/lib/utils";
 
 /**
  * 使用 RPC 接口获取服务器状态，同时保持 WebSocket 实时更新
@@ -44,7 +44,7 @@ export const useServers = () => {
           if (Array.isArray(nodesData)) {
             // 如果是数组格式，转换为映射
             for (const node of nodesData) {
-              if (node && typeof node.uuid === 'string') {
+              if (node && typeof node.uuid === "string") {
                 map[node.uuid] = {
                   uuid: node.uuid,
                   name: node.name,
@@ -59,10 +59,10 @@ export const useServers = () => {
                 };
               }
             }
-          } else if (typeof nodesData === 'object' && nodesData !== null) {
+          } else if (typeof nodesData === "object" && nodesData !== null) {
             // 如果是对象格式，直接使用
             for (const [uuid, node] of Object.entries(nodesData)) {
-              if (node && typeof node.uuid === 'string') {
+              if (node && typeof node.uuid === "string") {
                 map[uuid] = {
                   uuid: node.uuid,
                   name: node.name,
@@ -81,28 +81,28 @@ export const useServers = () => {
 
           if (!cancelled) {
             nodesMapRef.current = map;
-            console.log('RPC nodes loaded:', Object.keys(map).length);
+            console.log("RPC nodes loaded:", Object.keys(map).length);
           }
         } else {
           // 回退到 REST API
-          const res = await fetch('/api/nodes');
+          const res = await fetch("/api/nodes");
           if (!res.ok) return;
           const payload = await res.json();
           const list: unknown = payload?.data;
           const arr = Array.isArray(list) ? (list as NodeBase[]) : [];
           const map: Record<string, NodeBase> = {};
           for (const n of arr) {
-            if (n && typeof n.uuid === 'string') {
+            if (n && typeof n.uuid === "string") {
               map[n.uuid] = n;
             }
           }
           if (!cancelled) {
             nodesMapRef.current = map;
-            console.log('REST nodes loaded:', Object.keys(map).length);
+            console.log("REST nodes loaded:", Object.keys(map).length);
           }
         }
       } catch (error) {
-        console.warn('Failed to fetch nodes:', error);
+        console.warn("Failed to fetch nodes:", error);
         if (useRpc) {
           // RPC 失败，尝试回退到 REST
           setUseRpc(false);
@@ -118,8 +118,11 @@ export const useServers = () => {
   // 建立 WebSocket 并定时请求最新数据
   useEffect(() => {
     const buildWsUrl = () => {
-      const protocol = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const host = typeof window !== 'undefined' ? window.location.host : '';
+      const protocol =
+        typeof window !== "undefined" && window.location.protocol === "https:"
+          ? "wss:"
+          : "ws:";
+      const host = typeof window !== "undefined" ? window.location.host : "";
       return `${protocol}//${host}/api/clients`;
     };
 
@@ -130,11 +133,15 @@ export const useServers = () => {
 
         ws.onopen = () => {
           // 主动取一次
-          try { ws.send('get'); } catch {}
+          try {
+            ws.send("get");
+          } catch {}
           // 定时取最新数据（部分实现需要显式拉取）
           if (timerRef.current) clearInterval(timerRef.current);
           timerRef.current = window.setInterval(() => {
-            try { ws.send('get'); } catch {}
+            try {
+              ws.send("get");
+            } catch {}
           }, config.refreshInterval);
         };
 
@@ -147,7 +154,12 @@ export const useServers = () => {
               swap?: { total?: number; used?: number };
               load?: { load1?: number; load5?: number; load15?: number };
               disk?: { total?: number; used?: number };
-              network?: { up?: number; down?: number; totalUp?: number; totalDown?: number };
+              network?: {
+                up?: number;
+                down?: number;
+                totalUp?: number;
+                totalDown?: number;
+              };
               connections?: { tcp?: number; udp?: number };
               uptime?: number;
               process?: number;
@@ -162,38 +174,56 @@ export const useServers = () => {
               status?: string;
             };
 
-            const msg: WsPayload = JSON.parse(String(evt.data || '{}')) as WsPayload;
-            const online: string[] = Array.isArray(msg?.data?.online) ? (msg!.data!.online as string[]) : [];
-            const records: Record<string, WsNodeRealtime> = (msg?.data?.data && typeof msg.data.data === 'object')
-              ? (msg.data.data as Record<string, WsNodeRealtime>)
-              : {};
+            const msg: WsPayload = JSON.parse(
+              String(evt.data || "{}")
+            ) as WsPayload;
+            const online: string[] = Array.isArray(msg?.data?.online)
+              ? (msg!.data!.online as string[])
+              : [];
+            const records: Record<string, WsNodeRealtime> =
+              msg?.data?.data && typeof msg.data.data === "object"
+                ? (msg.data.data as Record<string, WsNodeRealtime>)
+                : {};
             const nowSec = Math.floor(Date.now() / 1000);
 
             const servers: Server[] = Object.keys(records).map((uuid) => {
               const rec: WsNodeRealtime = records[uuid] || {};
-              const base: NodeBase = nodesMapRef.current[uuid] || { uuid } as NodeBase;
+              const base: NodeBase =
+                nodesMapRef.current[uuid] || ({ uuid } as NodeBase);
               const name = base.name || uuid;
               const alias = base.public_remark || name;
-              const location = (base.region && String(base.region).trim()) || base.group || '未知地区';
-              const weight = typeof base.weight === 'number' ? base.weight : 0;
+              const location =
+                (base.region && String(base.region).trim()) ||
+                base.group ||
+                "未知地区";
+              const weight = typeof base.weight === "number" ? base.weight : 0;
 
-              const hasIPv4 = Boolean(base.ipv4 && String(base.ipv4).trim() !== '');
-              const hasIPv6 = Boolean(base.ipv6 && String(base.ipv6).trim() !== '');
+              const hasIPv4 = Boolean(
+                base.ipv4 && String(base.ipv4).trim() !== ""
+              );
+              const hasIPv6 = Boolean(
+                base.ipv6 && String(base.ipv6).trim() !== ""
+              );
               const isOnline = online.includes(uuid);
               const online4 = isOnline && hasIPv4;
               const online6 = isOnline && hasIPv6;
 
-              const latestTs = rec?.updated_at ? Date.parse(rec.updated_at) : Date.now();
+              const latestTs = rec?.updated_at
+                ? Date.parse(rec.updated_at)
+                : Date.now();
 
               return {
                 name,
                 alias,
-                type: normalizeVirtualizationLabel(base.virtualization, base.arch),
+                type: normalizeVirtualizationLabel(
+                  base.virtualization,
+                  base.arch
+                ),
                 location,
                 online: isOnline,
                 online4,
                 online6,
-                uptime: rec?.uptime ? `${Math.floor(rec.uptime)}s` : '',
+                uptime: rec?.uptime ? `${Math.floor(rec.uptime)}s` : "",
                 load_1: rec?.load?.load1 ?? 0,
                 load_5: rec?.load?.load5 ?? 0,
                 load_15: rec?.load?.load15 ?? 0,
@@ -208,9 +238,9 @@ export const useServers = () => {
                 swap_used: rec?.swap?.used ?? 0,
                 hdd_total: rec?.disk?.total ?? 0,
                 hdd_used: rec?.disk?.used ?? 0,
-                labels: '',
+                labels: "",
                 weight,
-                custom: '',
+                custom: "",
                 gid: uuid,
                 latest_ts: latestTs,
                 si: true,
@@ -226,7 +256,7 @@ export const useServers = () => {
 
         ws.onerror = () => {
           // 交给 onclose 重连
-          setError(new Error('WebSocket error'));
+          setError(new Error("WebSocket error"));
         };
 
         ws.onclose = () => {
@@ -244,7 +274,7 @@ export const useServers = () => {
         };
       } catch {
         // 构建失败，稍后重试
-        setError(new Error('WebSocket connect failed'));
+        setError(new Error("WebSocket connect failed"));
         setTimeout(connect, 1500);
       }
     };
@@ -256,7 +286,9 @@ export const useServers = () => {
         timerRef.current = null;
       }
       if (wsRef.current) {
-        try { wsRef.current.close(); } catch {}
+        try {
+          wsRef.current.close();
+        } catch {}
         wsRef.current = null;
       }
     };
