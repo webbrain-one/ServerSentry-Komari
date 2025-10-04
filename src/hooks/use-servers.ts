@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StatsResponse, Server } from '@/lib/api';
 import { getNodesInfo } from '@/lib/api';
 import { config } from '@/lib/config';
+import { normalizeVirtualizationLabel } from '@/lib/utils';
 
 /**
  * 使用 RPC 接口获取服务器状态，同时保持 WebSocket 实时更新
@@ -187,7 +188,7 @@ export const useServers = () => {
               return {
                 name,
                 alias,
-                type: base.virtualization || '',
+                type: normalizeVirtualizationLabel(base.virtualization, base.arch),
                 location,
                 online: isOnline,
                 online4,

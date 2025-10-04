@@ -1,5 +1,6 @@
 import { rpcAdapter } from './rpc-adapter';
 import type { MeInfo, VersionInfo, Client, NodeStatus } from './rpc-types';
+import { normalizeVirtualizationLabel } from './utils';
 
 // 重新导出 RPC 类型
 export type { Client, NodeStatus, PublicInfo, MeInfo, VersionInfo } from './rpc-types';
@@ -201,7 +202,7 @@ export const convertClientToServer = (client: Client, status?: NodeStatus): Serv
   return {
     name: client.name,
     alias: client.public_remark || client.name,
-    type: client.virtualization || '',
+    type: normalizeVirtualizationLabel(client.virtualization, client.arch),
     location: client.region || client.group || '未知地区',
     online: isOnline,
     online4: isOnline && hasIPv4,
