@@ -20,6 +20,11 @@ import type {
   GetRecordsParams
 } from './rpc-types';
 
+export interface NodesSnapshotResult {
+  nodes: Client | Record<string, Client>;
+  statuses: Record<string, NodeStatus>;
+}
+
 export interface RpcAdapterConfig {
   /** 是否启用 RPC */
   enabled: boolean;
@@ -34,6 +39,9 @@ export interface RpcAdapterConfig {
 export class RpcAdapter {
   private config: Required<RpcAdapterConfig>;
   private rpcClient: RpcClient;
+  private nodesSnapshotRequests = new Map<string, Promise<NodesSnapshotResult>>();
+  private nodesSnapshotCache = new Map<string, { data: NodesSnapshotResult; expiresAt: number }>();
+  private readonly nodesSnapshotCacheDuration = 500;
 
   constructor(config: RpcAdapterConfig = { enabled: true, dualWrite: false, fallback: true }) {
     this.config = {
@@ -115,7 +123,9 @@ export class RpcAdapter {
     }
 
     try {
-      return await this.rpcClient.call<Client | Record<string, Client>>('common:getNodes', params);
+      const snapshotParams = params?.uuid ? { uuid: params.uuid } : undefined;
+      const snapshot = await this.getNodesSnapshotInternal(snapshotParams);
+      return snapshot.nodes;
     } catch (error) {
       if (this.config.fallback) {
         console.warn('RPC getNodes failed, falling back to REST:', error);
@@ -139,7 +149,8 @@ export class RpcAdapter {
     }
 
     try {
-      return await this.rpcClient.call<Record<string, NodeStatus>>('common:getNodesLatestStatus', params);
+      const snapshot = await this.getNodesSnapshotInternal(params);
+      return snapshot.statuses;
     } catch (error) {
       if (this.config.fallback && params?.uuid) {
         console.warn('RPC getNodesLatestStatus failed, falling back to REST:', error);
@@ -167,6 +178,18 @@ export class RpcAdapter {
       }
       throw error;
     }
+  }
+
+  /**
+   * 批量获取节点信息与最新状态
+   * 使用 JSON-RPC 批量调用降低 /api/rpc2 请求次数
+   */
+  async getNodesSnapshot(params?: GetNodesLatestStatusParams): Promise<NodesSnapshotResult> {
+    if (!this.config.enabled) {
+      throw new Error('getNodesSnapshot requires RPC to be enabled');
+    }
+
+    return this.getNodesSnapshotInternal(params);
   }
 
   /**
@@ -262,6 +285,8 @@ export class RpcAdapter {
     if (config.rpcClient) {
       this.rpcClient = config.rpcClient;
     }
+    this.nodesSnapshotRequests.clear();
+    this.nodesSnapshotCache.clear();
   }
 
   /**
@@ -269,6 +294,100 @@ export class RpcAdapter {
    */
   getConfig(): Required<RpcAdapterConfig> {
     return { ...this.config };
+  }
+
+  private getNodesSnapshotCacheKey(params?: GetNodesLatestStatusParams): string {
+    if (!params) {
+      return 'all';
+    }
+
+    if (params.uuid) {
+      return `uuid:${params.uuid}`;
+    }
+
+    if (params.uuids && params.uuids.length > 0) {
+      const sorted = [...params.uuids].sort();
+      return `uuids:${sorted.join(',')}`;
+    }
+
+    return 'all';
+  }
+
+  private getNodesSnapshotInternal(params?: GetNodesLatestStatusParams): Promise<NodesSnapshotResult> {
+    const cacheKey = this.getNodesSnapshotCacheKey(params);
+    const existing = this.nodesSnapshotRequests.get(cacheKey);
+    if (existing) {
+      return existing;
+    }
+
+    const cached = this.nodesSnapshotCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return Promise.resolve(cached.data);
+    }
+
+    const requestWithCache = this.performNodesSnapshotRequest(params).then(result => {
+      if (this.nodesSnapshotCacheDuration > 0) {
+        this.nodesSnapshotCache.set(cacheKey, {
+          data: result,
+          expiresAt: Date.now() + this.nodesSnapshotCacheDuration
+        });
+      }
+      return result;
+    });
+    const trackedRequest = requestWithCache.finally(() => {
+      if (this.nodesSnapshotRequests.get(cacheKey) === trackedRequest) {
+        this.nodesSnapshotRequests.delete(cacheKey);
+      }
+      const cachedEntry = this.nodesSnapshotCache.get(cacheKey);
+      if (cachedEntry && cachedEntry.expiresAt <= Date.now()) {
+        this.nodesSnapshotCache.delete(cacheKey);
+      }
+    });
+
+    this.nodesSnapshotRequests.set(cacheKey, trackedRequest);
+    return trackedRequest;
+  }
+
+  private async performNodesSnapshotRequest(params?: GetNodesLatestStatusParams): Promise<NodesSnapshotResult> {
+    const calls: Array<{ method: string; params?: unknown }> = [];
+    const nodesParams = params?.uuid ? { uuid: params.uuid } : undefined;
+
+    calls.push(
+      nodesParams
+        ? { method: 'common:getNodes', params: nodesParams }
+        : { method: 'common:getNodes' }
+    );
+    calls.push(
+      params
+        ? { method: 'common:getNodesLatestStatus', params }
+        : { method: 'common:getNodesLatestStatus' }
+    );
+
+    try {
+      const [nodes, statuses] = await this.rpcClient.batch(calls);
+
+      return {
+        nodes: nodes as Client | Record<string, Client>,
+        statuses: statuses as Record<string, NodeStatus>
+      };
+    } catch (error) {
+      if (this.config.fallback) {
+        console.warn('RPC getNodesSnapshot failed, falling back to sequential RPC calls:', error);
+        const nodesPromise = nodesParams
+          ? this.rpcClient.call<Client | Record<string, Client>>('common:getNodes', nodesParams)
+          : this.rpcClient.call<Client | Record<string, Client>>('common:getNodes');
+        const statusPromise = params
+          ? this.rpcClient.call<Record<string, NodeStatus>>('common:getNodesLatestStatus', params)
+          : this.rpcClient.call<Record<string, NodeStatus>>('common:getNodesLatestStatus');
+
+        const [nodes, statuses] = await Promise.all([nodesPromise, statusPromise]);
+        return {
+          nodes,
+          statuses
+        };
+      }
+      throw error;
+    }
   }
 }
 

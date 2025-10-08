@@ -1,10 +1,10 @@
-'use client';
+"use client";
 
-import React from 'react';
-import { useServers } from '@/hooks/use-servers';
-import { ServerCard } from './server-card';
+import React from "react";
+import { useServers } from "@/contexts/servers-context";
+import { ServerCard } from "./server-card";
 
-import { Server } from '@/lib/api';
+import { Server } from "@/lib/api";
 
 export const ServerList: React.FC = React.memo(function ServerList() {
   const { data } = useServers();
@@ -19,8 +19,18 @@ export const ServerList: React.FC = React.memo(function ServerList() {
       }
 
       // 然后按照在线状态排序（在线优先）
-      const aOnline = Boolean(a.online || a.online4 || a.online6 || (a.latest_ts && (Date.now() - a.latest_ts < 120_000)));
-      const bOnline = Boolean(b.online || b.online4 || b.online6 || (b.latest_ts && (Date.now() - b.latest_ts < 120_000)));
+      const aOnline = Boolean(
+        a.online ||
+          a.online4 ||
+          a.online6 ||
+          (a.latest_ts && Date.now() - a.latest_ts < 120_000)
+      );
+      const bOnline = Boolean(
+        b.online ||
+          b.online4 ||
+          b.online6 ||
+          (b.latest_ts && Date.now() - b.latest_ts < 120_000)
+      );
       if (aOnline !== bOnline) {
         return bOnline ? 1 : -1;
       }
@@ -33,13 +43,15 @@ export const ServerList: React.FC = React.memo(function ServerList() {
   if (!data?.servers) {
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6 server-grid">
-        {Array(8).fill(null).map((_, i) => (
-          <div
-            key={i}
-            className="h-[300px] bg-muted/10 rounded-lg animate-pulse animate-slide-up"
-            style={{ animationDelay: `${i * 50}ms` }}
-          />
-        ))}
+        {Array(8)
+          .fill(null)
+          .map((_, i) => (
+            <div
+              key={i}
+              className="h-[300px] bg-muted/10 rounded-lg animate-pulse animate-slide-up"
+              style={{ animationDelay: `${i * 50}ms` }}
+            />
+          ))}
       </div>
     );
   }
@@ -47,26 +59,24 @@ export const ServerList: React.FC = React.memo(function ServerList() {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6 server-grid">
       {sortedServers.map((server, index) => (
-        <ServerCardItem
-          key={server.name}
-          server={server}
-          index={index}
-        />
+        <ServerCardItem key={server.name} server={server} index={index} />
       ))}
     </div>
   );
 });
-ServerList.displayName = 'ServerList';
+ServerList.displayName = "ServerList";
 
 // ServerCardItem 组件，避免重复渲染
-const ServerCardItem: React.FC<{ server: Server; index: number }> = React.memo(function ServerCardItem({ server, index }) {
-  return (
-    <div
-      className="h-full animate-fade-in transform-gpu"
-      style={{ animationDelay: `${index * 50}ms` }}
-    >
-      <ServerCard server={server} />
-    </div>
-  );
-});
-ServerCardItem.displayName = 'ServerCardItem';
+const ServerCardItem: React.FC<{ server: Server; index: number }> = React.memo(
+  function ServerCardItem({ server, index }) {
+    return (
+      <div
+        className="h-full animate-fade-in transform-gpu"
+        style={{ animationDelay: `${index * 50}ms` }}
+      >
+        <ServerCard server={server} />
+      </div>
+    );
+  }
+);
+ServerCardItem.displayName = "ServerCardItem";

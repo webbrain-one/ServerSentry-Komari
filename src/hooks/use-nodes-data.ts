@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState, useCallback } from 'react';
-import { getNodesInfo, getNodesLatestStatus, convertClientToServer } from '@/lib/api';
+import { getNodesInfo, getNodesLatestStatus, getNodesSnapshot, convertClientToServer } from '@/lib/api';
 import type { Client, NodeStatus, Server } from '@/lib/api';
 import { useRpcConfig } from '@/contexts/rpc-config-context';
 
@@ -55,11 +55,25 @@ export function useNodesData(options: UseNodesOptions = {}): UseNodesData {
       setIsLoading(true);
       setError(null);
 
-      // 并行获取节点信息和状态
-      const [nodesData, statusData] = await Promise.all([
-        getNodesInfo(),
-        getNodesLatestStatus()
-      ]);
+      // 优先尝试批量获取节点信息和状态，失败时回退到并行请求
+      let nodesData: Client | Record<string, Client>;
+      let statusData: Record<string, NodeStatus>;
+
+      try {
+        const snapshot = await getNodesSnapshot();
+        nodesData = snapshot.nodes;
+        statusData = snapshot.statuses;
+      } catch (snapshotError) {
+        if (process.env.NODE_ENV === 'development') {
+          console.warn('getNodesSnapshot failed, falling back to separate RPC calls', snapshotError);
+        }
+        const [fallbackNodes, fallbackStatus] = await Promise.all([
+          getNodesInfo(),
+          getNodesLatestStatus()
+        ]);
+        nodesData = fallbackNodes;
+        statusData = fallbackStatus;
+      }
 
       const nodesMap: Record<string, Client> = {};
       const statusMap: Record<string, NodeStatus> = statusData;

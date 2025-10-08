@@ -1,14 +1,14 @@
-import { withRetry, type RetryStrategy } from './rpc-error-handler';
+import { withRetry, type RetryStrategy } from "./rpc-error-handler";
 
 export interface JsonRpcRequest {
-  jsonrpc: '2.0';
+  jsonrpc: "2.0";
   method: string;
   params?: unknown;
   id: string | number;
 }
 
 export interface JsonRpcResponse<T = unknown> {
-  jsonrpc: '2.0';
+  jsonrpc: "2.0";
   result?: T;
   error?: {
     code: number;
@@ -42,16 +42,18 @@ export interface RpcClientConfig {
 }
 
 export class RpcClient {
-  private config: Required<Omit<RpcClientConfig, 'retryStrategy'>> & { retryStrategy?: RetryStrategy };
+  private config: Required<Omit<RpcClientConfig, "retryStrategy">> & {
+    retryStrategy?: RetryStrategy;
+  };
   private requestId = 0;
 
   constructor(config: RpcClientConfig = {}) {
     this.config = {
-      endpoint: config.endpoint || '/api/rpc2',
+      endpoint: config.endpoint || "/api/rpc2",
       timeout: config.timeout || 10000,
       debug: config.debug || false,
       auth: config.auth || {},
-      retryStrategy: config.retryStrategy
+      retryStrategy: config.retryStrategy,
     };
   }
 
@@ -67,15 +69,15 @@ export class RpcClient {
    */
   private buildHeaders(): HeadersInit {
     const headers: HeadersInit = {
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
     };
 
     if (this.config.auth.apiKey) {
-      headers['Authorization'] = `Bearer ${this.config.auth.apiKey}`;
+      headers["Authorization"] = `Bearer ${this.config.auth.apiKey}`;
     }
 
     if (this.config.auth.cookie) {
-      headers['Cookie'] = this.config.auth.cookie;
+      headers["Cookie"] = this.config.auth.cookie;
     }
 
     return headers;
@@ -93,8 +95,10 @@ export class RpcClient {
   /**
    * 处理 JSON-RPC 错误
    */
-  private handleError(error: JsonRpcResponse['error']): never {
-    const rpcError = new Error(error?.message || 'Unknown RPC error') as JsonRpcError;
+  private handleError(error: JsonRpcResponse["error"]): never {
+    const rpcError = new Error(
+      error?.message || "Unknown RPC error"
+    ) as JsonRpcError;
     rpcError.code = error?.code || -32603;
     rpcError.data = error?.data;
     throw rpcError;
@@ -106,23 +110,26 @@ export class RpcClient {
   async call<T = unknown>(method: string, params?: unknown): Promise<T> {
     const operation = async (): Promise<T> => {
       const request: JsonRpcRequest = {
-        jsonrpc: '2.0',
+        jsonrpc: "2.0",
         method,
         params,
-        id: this.generateId()
+        id: this.generateId(),
       };
 
-      this.log('Sending RPC request', request);
+      this.log("Sending RPC request", request);
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), this.config.timeout);
+      const timeoutId = setTimeout(
+        () => controller.abort(),
+        this.config.timeout
+      );
 
       try {
         const response = await fetch(this.config.endpoint, {
-          method: 'POST',
+          method: "POST",
           headers: this.buildHeaders(),
           body: JSON.stringify(request),
-          signal: controller.signal
+          signal: controller.signal,
         });
 
         clearTimeout(timeoutId);
@@ -132,7 +139,7 @@ export class RpcClient {
         }
 
         const result: JsonRpcResponse<T> = await response.json();
-        this.log('Received RPC response', result);
+        this.log("Received RPC response", result);
 
         if (result.error) {
           this.handleError(result.error);
@@ -155,25 +162,30 @@ export class RpcClient {
   /**
    * 批量调用多个 RPC 方法
    */
-  async batch<T = unknown>(calls: Array<{ method: string; params?: unknown }>): Promise<T[]> {
-    const requests: JsonRpcRequest[] = calls.map(call => ({
-      jsonrpc: '2.0',
+  async batch<T = unknown>(
+    calls: Array<{ method: string; params?: unknown }>
+  ): Promise<T[]> {
+    const requests: JsonRpcRequest[] = calls.map((call) => ({
+      jsonrpc: "2.0",
       method: call.method,
       params: call.params,
-      id: this.generateId()
+      id: this.generateId(),
     }));
 
-    this.log('Sending batch RPC requests', requests);
+    this.log("Sending batch RPC requests", requests);
 
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), this.config.timeout);
+      const timeoutId = setTimeout(
+        () => controller.abort(),
+        this.config.timeout
+      );
 
       const response = await fetch(this.config.endpoint, {
-        method: 'POST',
+        method: "POST",
         headers: this.buildHeaders(),
         body: JSON.stringify(requests),
-        signal: controller.signal
+        signal: controller.signal,
       });
 
       clearTimeout(timeoutId);
@@ -183,19 +195,19 @@ export class RpcClient {
       }
 
       const results: JsonRpcResponse<T>[] = await response.json();
-      this.log('Received batch RPC responses', results);
+      this.log("Received batch RPC responses", results);
 
-      return results.map(result => {
+      return results.map((result) => {
         if (result.error) {
           this.handleError(result.error);
         }
         return result.result as T;
       });
     } catch (error) {
-      this.log('Batch RPC call failed', error);
+      this.log("Batch RPC call failed", error);
 
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw new Error('Batch RPC request timeout');
+      if (error instanceof Error && error.name === "AbortError") {
+        throw new Error("Batch RPC request timeout");
       }
 
       throw error;
@@ -206,28 +218,28 @@ export class RpcClient {
    * 健康检查
    */
   async ping(): Promise<string> {
-    return this.call<string>('rpc.ping');
+    return this.call<string>("rpc.ping");
   }
 
   /**
    * 获取 RPC 版本
    */
   async version(): Promise<string> {
-    return this.call<string>('rpc.version');
+    return this.call<string>("rpc.version");
   }
 
   /**
    * 获取可用方法列表
    */
   async methods(internal = false): Promise<string[]> {
-    return this.call<string[]>('rpc.methods', { internal });
+    return this.call<string[]>("rpc.methods", { internal });
   }
 
   /**
    * 获取方法帮助信息
    */
   async help(method?: string): Promise<unknown> {
-    return this.call('rpc.help', method ? { method } : undefined);
+    return this.call("rpc.help", method ? { method } : undefined);
   }
 }
 
@@ -235,7 +247,7 @@ export class RpcClient {
  * 默认 RPC 客户端实例
  */
 export const rpcClient = new RpcClient({
-  debug: process.env.NODE_ENV === 'development'
+  debug: process.env.NODE_ENV === "development",
 });
 
 /**

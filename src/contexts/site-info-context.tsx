@@ -35,6 +35,8 @@ export interface SiteInfoProviderProps {
   enablePolling?: boolean;
   /** 是否立即拉取一次，默认启用 */
   immediate?: boolean;
+  /** 初始站点信息，避免重复请求 */
+  initialData?: SiteInfo | null;
 }
 
 /**
@@ -46,13 +48,14 @@ export function SiteInfoProvider({
   interval = 5 * 60 * 1000,
   timeout = 5000,
   enablePolling = true,
-  immediate = true
+  immediate = true,
+  initialData = null
 }: SiteInfoProviderProps) {
-  const [siteInfo, setSiteInfo] = useState<SiteInfo | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [siteInfo, setSiteInfo] = useState<SiteInfo | null>(initialData);
+  const [loading, setLoading] = useState(!initialData && immediate);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<number | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<number | null>(initialData ? Date.now() : null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -160,7 +163,7 @@ export function SiteInfoProvider({
   }, [enablePolling, interval, fetchSiteInfo]);
 
   useEffect(() => {
-    if (immediate) {
+    if (immediate && !initialData) {
       fetchSiteInfo('initial');
     }
 
@@ -169,7 +172,16 @@ export function SiteInfoProvider({
     return () => {
       cleanup();
     };
-  }, [immediate, fetchSiteInfo, setupPolling, cleanup]);
+  }, [immediate, fetchSiteInfo, setupPolling, cleanup, initialData]);
+
+  useEffect(() => {
+    if (initialData) {
+      setSiteInfo(initialData);
+      setLastUpdated(Date.now());
+      setLoading(false);
+      setError(null);
+    }
+  }, [initialData]);
 
   const contextValue: SiteInfoContextValue = useMemo(() => ({
     siteInfo,

@@ -17,6 +17,7 @@ ServerSentry is a Next.js 15 + React 19 monitoring dashboard for ServerStatus-Ru
 ## Architecture
 
 ### Core Technologies
+
 - **Next.js 15** with App Router and standalone output
 - **React 19** with Strict Mode enabled
 - **TypeScript** for type safety
@@ -85,6 +86,7 @@ src/
 ## Deployment
 
 The app is configured for standalone deployment with:
+
 - Static export capability (`bun run export`)
 - Unoptimized images for static hosting
 - API proxy configuration for CORS handling
@@ -94,7 +96,7 @@ The app is configured for standalone deployment with:
 
 - Use the established component structure in `components/` directories
 - Follow the existing TypeScript interface patterns in `src/lib/api.ts`
-- Utilize the custom hooks pattern for data fetching (`use-servers.ts`, `use-theme.ts`)
+- Utilize the custom hooks pattern for data fetching (`use-theme.ts`) and context providers (`servers-context.tsx`)
 - Implement hover effects and transitions using Tailwind CSS classes
 - Use `transition-*` classes for smooth interactions without JavaScript animations
 - Apply performance optimization classes for macOS compatibility:

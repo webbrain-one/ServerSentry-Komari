@@ -1,4 +1,5 @@
 import { rpcAdapter } from "./rpc-adapter";
+import type { NodesSnapshotResult } from "./rpc-adapter";
 import type { MeInfo, VersionInfo, Client, NodeStatus } from "./rpc-types";
 import { normalizeVirtualizationLabel } from "./utils";
 
@@ -205,6 +206,15 @@ export const getNodesLatestStatus = async (
   uuids?: string[]
 ): Promise<Record<string, NodeStatus>> => {
   return rpcAdapter.getNodesLatestStatus({ uuid, uuids });
+};
+
+/**
+ * 批量获取节点信息与最新状态
+ */
+export const getNodesSnapshot = async (
+  params?: { uuid?: string; uuids?: string[] }
+): Promise<NodesSnapshotResult> => {
+  return rpcAdapter.getNodesSnapshot(params);
 };
 
 /**

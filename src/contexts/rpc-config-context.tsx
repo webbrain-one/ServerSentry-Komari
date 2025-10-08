@@ -1,7 +1,14 @@
-'use client';
+"use client";
 
-import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
-import { RpcAdapter, RpcAdapterConfig } from '@/lib/rpc-adapter';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+} from "react";
+import { RpcAdapter, RpcAdapterConfig } from "@/lib/rpc-adapter";
 
 export interface RpcConfigContextValue {
   /** RPC 适配器实例 */
@@ -38,40 +45,51 @@ export interface RpcConfigProviderProps {
  */
 export function RpcConfigProvider({
   children,
-  initialConfig = {}
+  initialConfig,
 }: RpcConfigProviderProps) {
-  const [enabled, setEnabled] = useState(initialConfig.enabled ?? true);
-  const [dualWrite, setDualWrite] = useState(initialConfig.dualWrite ?? false);
-  const [fallback, setFallback] = useState(initialConfig.fallback ?? true);
+  // 使用 useRef 来保持默认配置的稳定性，避免每次渲染创建新对象
+  const defaultConfigRef = useRef<Partial<RpcAdapterConfig>>({});
+  const stableInitialConfig = initialConfig ?? defaultConfigRef.current;
+
+  const [enabled, setEnabled] = useState(stableInitialConfig.enabled ?? true);
+  const [dualWrite, setDualWrite] = useState(
+    stableInitialConfig.dualWrite ?? false
+  );
+  const [fallback, setFallback] = useState(
+    stableInitialConfig.fallback ?? true
+  );
 
   const adapter = useMemo(() => {
     return new RpcAdapter({
       enabled,
       dualWrite,
       fallback,
-      ...initialConfig
+      ...stableInitialConfig,
     });
-  }, [enabled, dualWrite, fallback, initialConfig]);
+  }, [enabled, dualWrite, fallback, stableInitialConfig]);
 
   const toggleEnabled = useCallback(() => {
-    setEnabled(prev => !prev);
+    setEnabled((prev) => !prev);
   }, []);
 
   const toggleDualWrite = useCallback(() => {
-    setDualWrite(prev => !prev);
+    setDualWrite((prev) => !prev);
   }, []);
 
   const toggleFallback = useCallback(() => {
-    setFallback(prev => !prev);
+    setFallback((prev) => !prev);
   }, []);
 
-  const updateConfig = useCallback((config: Partial<RpcAdapterConfig>) => {
-    if (config.enabled !== undefined) setEnabled(config.enabled);
-    if (config.dualWrite !== undefined) setDualWrite(config.dualWrite);
-    if (config.fallback !== undefined) setFallback(config.fallback);
+  const updateConfig = useCallback(
+    (config: Partial<RpcAdapterConfig>) => {
+      if (config.enabled !== undefined) setEnabled(config.enabled);
+      if (config.dualWrite !== undefined) setDualWrite(config.dualWrite);
+      if (config.fallback !== undefined) setFallback(config.fallback);
 
-    adapter.updateConfig(config);
-  }, [adapter]);
+      adapter.updateConfig(config);
+    },
+    [adapter]
+  );
 
   const resetConfig = useCallback(() => {
     setEnabled(true);
@@ -80,31 +98,34 @@ export function RpcConfigProvider({
     adapter.updateConfig({
       enabled: true,
       dualWrite: false,
-      fallback: true
+      fallback: true,
     });
   }, [adapter]);
 
-  const contextValue: RpcConfigContextValue = useMemo(() => ({
-    adapter,
-    enabled,
-    dualWrite,
-    fallback,
-    toggleEnabled,
-    toggleDualWrite,
-    toggleFallback,
-    updateConfig,
-    resetConfig
-  }), [
-    adapter,
-    enabled,
-    dualWrite,
-    fallback,
-    toggleEnabled,
-    toggleDualWrite,
-    toggleFallback,
-    updateConfig,
-    resetConfig
-  ]);
+  const contextValue: RpcConfigContextValue = useMemo(
+    () => ({
+      adapter,
+      enabled,
+      dualWrite,
+      fallback,
+      toggleEnabled,
+      toggleDualWrite,
+      toggleFallback,
+      updateConfig,
+      resetConfig,
+    }),
+    [
+      adapter,
+      enabled,
+      dualWrite,
+      fallback,
+      toggleEnabled,
+      toggleDualWrite,
+      toggleFallback,
+      updateConfig,
+      resetConfig,
+    ]
+  );
 
   return (
     <RpcConfigContext.Provider value={contextValue}>
@@ -120,7 +141,7 @@ export function useRpcConfig(): RpcConfigContextValue {
   const context = useContext(RpcConfigContext);
 
   if (!context) {
-    throw new Error('useRpcConfig must be used within a RpcConfigProvider');
+    throw new Error("useRpcConfig must be used within a RpcConfigProvider");
   }
 
   return context;
