@@ -7,6 +7,7 @@ import React, {
   useCallback,
   useMemo,
   useRef,
+  useEffect,
 } from "react";
 import { RpcAdapter, RpcAdapterConfig } from "@/lib/rpc-adapter";
 
@@ -47,26 +48,42 @@ export function RpcConfigProvider({
   children,
   initialConfig,
 }: RpcConfigProviderProps) {
-  // 使用 useRef 来保持默认配置的稳定性，避免每次渲染创建新对象
-  const defaultConfigRef = useRef<Partial<RpcAdapterConfig>>({});
-  const stableInitialConfig = initialConfig ?? defaultConfigRef.current;
+  // 使用 useRef 缓存初始配置，避免每次渲染时重新创建对象
+  const initialConfigRef = useRef<Partial<RpcAdapterConfig>>(
+    initialConfig ?? {}
+  );
 
-  const [enabled, setEnabled] = useState(stableInitialConfig.enabled ?? true);
+  const [enabled, setEnabled] = useState(
+    initialConfigRef.current.enabled ?? true
+  );
   const [dualWrite, setDualWrite] = useState(
-    stableInitialConfig.dualWrite ?? false
+    initialConfigRef.current.dualWrite ?? false
   );
   const [fallback, setFallback] = useState(
-    stableInitialConfig.fallback ?? true
+    initialConfigRef.current.fallback ?? true
   );
 
-  const adapter = useMemo(() => {
-    return new RpcAdapter({
+  // 使用 useRef 缓存 RpcAdapter 实例，避免不必要的重建
+  const adapterRef = useRef<RpcAdapter | null>(null);
+  if (!adapterRef.current) {
+    adapterRef.current = new RpcAdapter({
       enabled,
       dualWrite,
       fallback,
-      ...stableInitialConfig,
+      ...initialConfigRef.current,
     });
-  }, [enabled, dualWrite, fallback, stableInitialConfig]);
+  }
+
+  const adapter = adapterRef.current!;
+
+  // 当状态改变时，更新适配器配置而不是重建实例
+  useEffect(() => {
+    adapter.updateConfig({
+      enabled,
+      dualWrite,
+      fallback,
+    });
+  }, [adapter, enabled, dualWrite, fallback]);
 
   const toggleEnabled = useCallback(() => {
     setEnabled((prev) => !prev);
@@ -85,8 +102,10 @@ export function RpcConfigProvider({
       if (config.enabled !== undefined) setEnabled(config.enabled);
       if (config.dualWrite !== undefined) setDualWrite(config.dualWrite);
       if (config.fallback !== undefined) setFallback(config.fallback);
-
-      adapter.updateConfig(config);
+      // 其他配置项直接更新适配器
+      if (config.rpcClient !== undefined) {
+        adapter.updateConfig({ rpcClient: config.rpcClient });
+      }
     },
     [adapter]
   );
@@ -95,12 +114,8 @@ export function RpcConfigProvider({
     setEnabled(true);
     setDualWrite(false);
     setFallback(true);
-    adapter.updateConfig({
-      enabled: true,
-      dualWrite: false,
-      fallback: true,
-    });
-  }, [adapter]);
+    // useEffect 会自动处理适配器配置更新
+  }, []);
 
   const contextValue: RpcConfigContextValue = useMemo(
     () => ({

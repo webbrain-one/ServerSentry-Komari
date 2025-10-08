@@ -10,7 +10,12 @@ import {
 } from "@/lib/utils";
 import { ServerMetric } from "./server-metric";
 import { Clock, MapPin, Server as ServerIcon } from "lucide-react";
-import { ServerLoadChart } from "./server-load-chart";
+// 使用 React.lazy 按需加载图表组件
+const ServerLoadChart = React.lazy(() =>
+  import("./server-load-chart").then((module) => ({
+    default: module.ServerLoadChart,
+  }))
+);
 
 // 导入拆分后的组件
 import {
@@ -124,13 +129,25 @@ export const ServerCard: React.FC<ServerCardProps> = React.memo(
                 : "opacity-0 translate-y-4 pointer-events-none"
             }`}
           >
-            <ServerLoadChart
-              serverId={server.gid}
-              active={showHistory}
-              className="mt-0"
-              showTypeSelector={true}
-              defaultLoadType="cpu"
-            />
+            <React.Suspense
+              fallback={
+                <div className="p-3 rounded-lg border border-border/50 bg-background/80 shadow-sm">
+                  <div className="flex items-center justify-center h-20">
+                    <span className="text-xs text-muted-foreground">
+                      正在加载历史图表...
+                    </span>
+                  </div>
+                </div>
+              }
+            >
+              <ServerLoadChart
+                serverId={server.gid}
+                active={showHistory}
+                className="mt-0"
+                showTypeSelector={true}
+                defaultLoadType="cpu"
+              />
+            </React.Suspense>
           </div>
         ) : null}
       </div>
