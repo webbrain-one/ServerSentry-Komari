@@ -11,156 +11,17 @@
 - 🎨 **现代 UI**：基于 Shadcn UI 的优雅设计，支持深色/浅色模式
 - 📱 **响应式设计**：完美适配桌面、平板和移动设备
 - ⚡ **高性能**：Turbopack 开发模式，优化的生产构建
-- 🔄 **实时更新**：2秒间隔自动刷新，支持 WebSocket 连接
+- 🔄 **实时更新**：支持 WebSocket 连接
 - 🏷️ **地区分组**：支持按地区分组显示服务器
 - 🧩 **模块化架构**：组件化设计，易于定制和扩展
 
-## 快速开始
+### API 接口说明
 
-### 环境要求
+本主题支持多种数据获取方式，优先使用 RPC2 接口，失败时自动回退到 REST API：
 
-- **Node.js**: 18.17.0 或更高版本
-- **包管理器**: bun（推荐）或 npm
-- **现代浏览器**: 支持 ES2022 的现代浏览器
+#### WebSocket 连接
 
-### 安装 bun（推荐）
-
-如果您还没有安装 bun，可以通过以下方式安装：
-
-```bash
-# 使用官方安装脚本
-curl -fsSL https://bun.sh/install | bash
-
-# 或使用 npm 全局安装
-npm install -g bun
-
-# 或使用 Homebrew（macOS）
-brew install bun
-```
-
-### 安装依赖
-
-```bash
-# 使用 bun（推荐）
-bun install
-
-# 或使用 npm
-npm install
-```
-
-### 开发模式
-
-```bash
-# 使用 bun（推荐）
-bun run dev
-
-# 或使用 npm
-npm run dev
-```
-
-默认情况下，应用将在 http://localhost:3000 上运行，使用 Turbopack 进行快速开发。
-
-### 构建生产版本
-
-```bash
-# 使用 bun（推荐）
-bun run build:theme:zip
-
-# 或使用 npm
-npm run build:theme:zip
-```
-
-### 启动生产版本
-
-```bash
-# 使用 bun（推荐）
-bun run start
-
-# 或使用 npm
-npm start
-```
-
-## 🔧 环境变量配置
-
-在项目根目录创建 `.env.local` 文件，配置后端地址：
-
-```bash
-# 指向 Komari 服务端根地址，例如：https://status.example.com
-KOMARI_BASE_URL=https://your-komari-host
-
-# Komari API 密钥（可选），用于访问需要认证的接口
-KOMARI_API_KEY=your-api-key-here
-```
-
-### 代理路由说明
-
-本主题内置了以下代理路由，均会转发至 `KOMARI_BASE_URL` 对应的 Komari 接口：
-
-- **`/api/servers`**: 聚合 `/api/nodes` 与 `/api/recent/{uuid}` 数据
-- **`/api/public`**: 获取公开配置信息
-- **`/api/version`**: 获取版本信息
-- **`/api/rpc2`**: JSON-RPC2 代理接口
-- **`/api/rpc2/ws`**: WebSocket RPC2 连接信息
-
-### 环境变量说明
-
-- **`KOMARI_BASE_URL`**: 必需，Komari 服务端的基础 URL
-- **`KOMARI_API_KEY`**: 可选，仅当 Komari 服务端需要 API 密钥认证时才需要设置
-
-### IPv4/IPv6 显示功能说明
-
-**重要提示**：IPv4/IPv6 状态显示功能依赖于 `KOMARI_API_KEY` 的配置：
-
-- **有 API 密钥时**：可以获取完整的节点信息，IPv4/IPv6 状态显示准确
-- **无 API 密钥时**：
-  - 如果 Komari 服务端允许无认证访问，仍能获取基本节点信息
-  - 如果服务端要求认证，可能无法获取 IP 地址信息，导致 IPv4/IPv6 状态显示不准确
-  - 不会导致功能崩溃，但 IP 状态可能都显示为不支持
-
-**建议**：为了确保 IPv4/IPv6 显示功能的准确性，特别是当 Komari 服务端需要认证时，推荐配置 `KOMARI_API_KEY`。
-
-## 🚀 部署指南
-
-### 独立部署
-
-1. **构建生产版本**：
-
-```bash
-# 使用 bun（推荐）
-bun run build
-
-# 或使用 npm
-npm run build
-```
-
-2. **部署到 Web 服务器**：
-   - 将生成的 `.next` 目录部署到您的 Web 服务器
-   - 支持 Vercel、Netlify、Nginx、Apache 等
-
-3. **Nginx 配置示例**：
-
-```nginx
-server {
-    listen 80;
-    server_name status.your-domain.com;
-
-    location / {
-        proxy_pass http://localhost:3000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-```
-
-### Vercel 部署（推荐）
-
-1. 连接 GitHub 仓库到 Vercel
-2. 设置环境变量：
-   - `KOMARI_BASE_URL`: 您的 Komari 服务端地址
-   - `KOMARI_API_KEY`: API 密钥（可选）
-3. 自动部署完成
+- **`/api/clients`**: WebSocket 客户端连接，用于实时数据推送
 
 ## 🎨 自定义主题
 
@@ -175,15 +36,46 @@ server {
 
 ### 主要组件
 
-- **`DashboardStats`**: 监控概览面板
-- **`ServerCard`**: 服务器卡片组件
-- **`ServerMetric`**: 指标显示组件
-- **`Navbar`**: 导航栏组件
+#### 核心组件
+
+- **`ServerCard`**: 服务器卡片组件，显示服务器基本信息
+- **`ServerMetric`**: 指标显示组件，展示 CPU、内存、网络等数据
+- **`ServerList`**: 服务器列表组件，支持分组和筛选
 - **`RegionFilter`**: 地区筛选组件
+- **`DynamicTitle`**: 动态标题组件，从 API 获取站点信息
+
+#### 仪表板组件
+
+- **`ClientDashboardStats`**: 客户端监控概览面板
+- **`ServerDashboardStats`**: 服务端监控概览面板
+- **`StatCard`**: 统计卡片组件
+- **`LastUpdated`**: 最后更新时间显示
+- **`TrafficComponents`**: 流量统计组件
+
+#### 服务器详情组件
+
+- **`NetworkPanel`**: 网络面板组件
+- **`StatusBadge`**: 状态徽章组件
+- **`StatusIndicator`**: 状态指示器组件
+- **`ServerLoadChart`**: 服务器负载图表
+
+#### UI 组件
+
+- **`Card`**: 基础卡片组件
+- **`Badge`**: 徽章组件
+- **`Progress`**: 进度条组件
+- **`ThemeIcons`**: 主题图标组件
+
+#### 客户端组件
+
+- **`ClientNavbar`**: 客户端导航栏
+- **`ClientServerSection`**: 客户端服务器区域
+- **`ClientThemeToggle`**: 客户端主题切换
 
 ### 样式定制
 
 项目使用 Tailwind CSS 4 和 CSS 变量，支持：
+
 - 深色/浅色主题切换
 - 自定义颜色方案
 - 响应式布局调整
@@ -195,8 +87,10 @@ server {
 - **语言**: TypeScript
 - **样式**: Tailwind CSS 4
 - **UI 组件**: Shadcn UI + Radix UI
-- **状态管理**: TanStack Query
-- **图标**: Lucide React
+- **状态管理**: React Context + Custom Hooks
+- **数据获取**: 自定义 RPC 客户端 + REST API 回退
+- **实时通信**: WebSocket + JSON-RPC2
+- **图标**: Lucide React + Radix UI Icons
 - **字体**: HarmonyOS Sans SC
 - **包管理器**: bun（推荐）
 - **构建工具**: Turbopack（开发模式）
@@ -204,6 +98,3 @@ server {
 ## 📄 许可证
 
 MIT License
-
-
-
