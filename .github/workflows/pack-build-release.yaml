@@ -115,6 +115,41 @@ jobs:
           echo "✅ Created package: ${{ steps.version.outputs.zip_name }}"
           ls -lh "${{ steps.version.outputs.zip_name }}"
 
+      - name: Ensure Dev pre-release exists
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          RELEASE_TAG="dev"
+          RELEASE_TITLE="Dev Build"
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "✅ Dev pre-release already exists"
+          else
+            echo "⚠️ Dev pre-release not found. Creating one now."
+            gh release create "$RELEASE_TAG" \
+              --title "$RELEASE_TITLE" \
+              --notes "Automated development build for the Pack branch." \
+              --prerelease
+            echo "✅ Dev pre-release created"
+          fi
+
+      - name: Upload package to Dev release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          RELEASE_TAG="dev"
+          PACKAGE_PATH="${{ steps.version.outputs.zip_name }}"
+
+          echo "=== Uploading package to Dev pre-release ==="
+          gh release upload "$RELEASE_TAG" "$PACKAGE_PATH" --clobber
+          echo "✅ Uploaded $PACKAGE_PATH to $RELEASE_TAG pre-release"
+
       - name: Create Release
         if: inputs.create_release == 'true' && github.event_name != 'release'
         uses: softprops/action-gh-release@v2
