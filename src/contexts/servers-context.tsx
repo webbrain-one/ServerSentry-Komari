@@ -113,7 +113,9 @@ export function ServersProvider({
 
         if (!controller.signal.aborted) {
           nodesMapRef.current = map;
-          console.log("RPC nodes loaded:", Object.keys(map).length);
+          if (process.env.NODE_ENV !== "production") {
+            console.log("RPC nodes loaded:", Object.keys(map).length);
+          }
         }
       } else {
         // 回退到 REST API
@@ -124,12 +126,16 @@ export function ServersProvider({
 
         if (!controller.signal.aborted) {
           nodesMapRef.current = map;
-          console.log("REST nodes loaded:", Object.keys(map).length);
+          if (process.env.NODE_ENV !== "production") {
+            console.log("REST nodes loaded:", Object.keys(map).length);
+          }
         }
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        console.warn("Failed to fetch nodes:", error);
+        if (process.env.NODE_ENV !== "production") {
+          console.warn("Failed to fetch nodes:", error);
+        }
         if (useRpc) {
           // RPC 失败，尝试回退到 REST
           setUseRpc(false);

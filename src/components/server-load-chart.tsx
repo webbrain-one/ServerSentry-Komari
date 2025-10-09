@@ -9,14 +9,25 @@ import type {
 } from "@/lib/rpc-types";
 import { formatDateTime } from "@/lib/utils";
 import {
+  CHART_HEIGHT,
+  CHART_WIDTH,
+  TIME_RANGE_PRESETS,
+  createEmptySeriesMap,
+  computeSeriesForType,
+  deriveAvailableTypes,
+  clampPercent,
+  loadCache,
+  type HoursCacheEntry,
+  type LoadHistoryPoint,
+  type LoadType,
+} from "@/lib/server-load-chart";
+import {
   Cpu,
   HardDrive,
   MemoryStick,
   Thermometer,
   Activity,
 } from "lucide-react";
-
-export type LoadType = "cpu" | "load" | "ram" | "swap" | "temp" | "disk";
 
 interface ServerLoadChartProps {
   serverId: string;
@@ -25,11 +36,6 @@ interface ServerLoadChartProps {
   className?: string;
   showTypeSelector?: boolean;
   defaultLoadType?: LoadType;
-}
-
-interface LoadHistoryPoint {
-  time: string;
-  value: number;
 }
 
 function extractStatusRecords(
@@ -51,29 +57,6 @@ function extractStatusRecords(
 
   return [];
 }
-
-const CHART_WIDTH = 280;
-const CHART_HEIGHT = 72;
-
-const TIME_RANGE_PRESETS = [
-  { hours: 1, label: "1H" },
-  { hours: 6, label: "6H" },
-  { hours: 12, label: "12H" },
-  { hours: 24, label: "1D" },
-  { hours: 72, label: "3D" },
-] as const;
-
-const clampPercent = (value: number): number => {
-  if (!Number.isFinite(value)) return 0;
-  return Math.max(0, Math.min(100, value));
-};
-
-const ratioToPercent = (used: number, total: number): number | null => {
-  if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0) {
-    return null;
-  }
-  return (used / total) * 100;
-};
 
 type LoadTypeConfig = {
   label: string;
@@ -102,8 +85,11 @@ const LOAD_TYPE_CONFIG: Record<LoadType, LoadTypeConfig> = {
     color: "text-green-500",
     icon: <MemoryStick className="h-3 w-3" />,
     computePercent: (record) => {
-      const percent = ratioToPercent(record.ram, record.ram_total);
-      return percent == null ? null : clampPercent(percent);
+      const total = record.ram_total;
+      const used = record.ram;
+      if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0)
+        return null;
+      return clampPercent((used / total) * 100);
     },
   },
   swap: {
@@ -111,8 +97,11 @@ const LOAD_TYPE_CONFIG: Record<LoadType, LoadTypeConfig> = {
     color: "text-purple-500",
     icon: <MemoryStick className="h-3 w-3" />,
     computePercent: (record) => {
-      const percent = ratioToPercent(record.swap, record.swap_total);
-      return percent == null ? null : clampPercent(percent);
+      const total = record.swap_total;
+      const used = record.swap;
+      if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0)
+        return null;
+      return clampPercent((used / total) * 100);
     },
   },
   temp: {
@@ -131,68 +120,16 @@ const LOAD_TYPE_CONFIG: Record<LoadType, LoadTypeConfig> = {
     color: "text-yellow-500",
     icon: <HardDrive className="h-3 w-3" />,
     computePercent: (record) => {
-      const percent = ratioToPercent(record.disk, record.disk_total);
-      return percent == null ? null : clampPercent(percent);
+      const total = record.disk_total;
+      const used = record.disk;
+      if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0)
+        return null;
+      return clampPercent((used / total) * 100);
     },
   },
 };
 
-const LOAD_TYPE_ORDER: LoadType[] = [
-  "cpu",
-  "ram",
-  "swap",
-  "disk",
-  "load",
-  "temp",
-];
-
-// 简单的内存级别缓存：按 服务器 + 小时 缓存原始记录与按需计算的曲线
-type SeriesCache = Partial<Record<LoadType, LoadHistoryPoint[]>>;
-type HoursCacheEntry = {
-  records: StatusRecord[];
-  availableTypes: LoadType[];
-  seriesByType: SeriesCache;
-};
-const loadCache: Map<string, Map<number, HoursCacheEntry>> = new Map();
-
-const createEmptySeriesMap = (): Record<LoadType, LoadHistoryPoint[]> => {
-  return LOAD_TYPE_ORDER.reduce((acc, type) => {
-    acc[type] = [];
-    return acc;
-  }, {} as Record<LoadType, LoadHistoryPoint[]>);
-};
-
-function computeSeriesForType(
-  type: LoadType,
-  records: StatusRecord[]
-): LoadHistoryPoint[] {
-  const config = LOAD_TYPE_CONFIG[type];
-  const points: LoadHistoryPoint[] = [];
-  for (const record of records) {
-    const percent = config.computePercent(record);
-    if (percent == null) continue;
-    points.push({ time: record.time, value: clampPercent(percent) });
-  }
-  return points;
-}
-
-function deriveAvailableTypes(records: StatusRecord[]): LoadType[] {
-  const available: LoadType[] = [];
-  for (const type of LOAD_TYPE_ORDER) {
-    const config = LOAD_TYPE_CONFIG[type];
-    // 仅需找到任意一个有效点即可判定可用，尽量早停
-    let found = false;
-    for (const record of records) {
-      const percent = config.computePercent(record);
-      if (percent != null) {
-        found = true;
-        break;
-      }
-    }
-    if (found) available.push(type);
-  }
-  return available;
-}
+// 使用 lib 中的顺序和数据结构
 
 export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
   serverId,

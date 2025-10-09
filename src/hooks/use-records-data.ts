@@ -3,13 +3,14 @@
  * 支持负载记录和 Ping 记录查询
  */
 
-import { useEffect, useState, useCallback } from 'react';
-import { rpcAdapter } from '@/lib/rpc-adapter';
+import { useEffect, useState, useCallback } from "react";
+import { rpcAdapter } from "@/lib/rpc-adapter";
+import { retryAsync } from "@/lib/retry-merge";
 import type {
   GetRecordsParams,
   StatusRecord,
-  PingRecord
-} from '@/lib/rpc-types';
+  PingRecord,
+} from "@/lib/rpc-types";
 
 export interface UseRecordsOptions {
   /** 是否启用自动刷新 */
@@ -73,40 +74,54 @@ export interface UsePingRecordsData {
  * 使用 RPC 接口获取负载记录
  */
 export function useLoadRecords(
-  params: Omit<GetRecordsParams, 'type'>,
+  params: Omit<GetRecordsParams, "type">,
   options: UseRecordsOptions = {}
 ): UseLoadRecordsData {
   const {
     autoRefresh = false,
     refreshInterval = 60000, // 1分钟
     enableRetry = true,
-    maxRetries = 3
+    maxRetries = 3,
   } = options;
 
   const [records, setRecords] = useState<StatusRecord[]>([]);
   const [count, setCount] = useState(0);
-  const [timeRange, setTimeRange] = useState({ from: '', to: '' });
+  const [timeRange, setTimeRange] = useState({ from: "", to: "" });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
-  const [retryCount, setRetryCount] = useState(0);
 
   const fetchRecords = useCallback(async (): Promise<void> => {
     try {
       setIsLoading(true);
       setError(null);
 
-      const result = await rpcAdapter.getRecords({
-        ...params,
-        type: 'load'
-      });
+      const result = await retryAsync(
+        () =>
+          rpcAdapter.getRecords({
+            ...params,
+            type: "load",
+          }),
+        {
+          enableRetry,
+          maxRetries,
+          onRetry: (attempt, error, delayMs) => {
+            if (process.env.NODE_ENV !== "production") {
+              console.warn(`retry(load) #${attempt} in ${delayMs}ms`, error);
+            }
+          },
+          onGiveUp: (error) => {
+            if (process.env.NODE_ENV !== "production") {
+              console.error("load give up", error);
+            }
+          },
+        }
+      );
 
-      if ('records' in result) {
+      if ("records" in result) {
         if (Array.isArray(result.records)) {
-          // 单节点结果
           setRecords(result.records as StatusRecord[]);
         } else {
-          // 多节点结果，合并所有记录
           const allRecords: StatusRecord[] = [];
           for (const nodeRecords of Object.values(result.records)) {
             allRecords.push(...nodeRecords);
@@ -114,33 +129,18 @@ export function useLoadRecords(
           setRecords(allRecords);
         }
         setCount(result.count);
-        setTimeRange({
-          from: result.from,
-          to: result.to
-        });
+        setTimeRange({ from: result.from, to: result.to });
       }
 
       setLastUpdated(Date.now());
-      setRetryCount(0);
     } catch (err) {
-      const error = err instanceof Error ? err : new Error('Failed to fetch load records');
+      const error =
+        err instanceof Error ? err : new Error("Failed to fetch load records");
       setError(error);
-
-      if (enableRetry && retryCount < maxRetries) {
-        console.warn(`Failed to fetch load records, retrying... (${retryCount + 1}/${maxRetries})`, error);
-        setRetryCount(prev => prev + 1);
-
-        const delay = Math.min(1000 * Math.pow(2, retryCount), 10000);
-        setTimeout(() => {
-          fetchRecords();
-        }, delay);
-      } else {
-        console.error('Failed to fetch load records after retries:', error);
-      }
     } finally {
       setIsLoading(false);
     }
-  }, [params, enableRetry, maxRetries, retryCount]);
+  }, [params, enableRetry, maxRetries]);
 
   const refresh = useCallback(async (): Promise<void> => {
     await fetchRecords();
@@ -169,7 +169,7 @@ export function useLoadRecords(
     isLoading,
     error,
     refresh,
-    lastUpdated
+    lastUpdated,
   };
 }
 
@@ -177,71 +177,77 @@ export function useLoadRecords(
  * 使用 RPC 接口获取 Ping 记录
  */
 export function usePingRecords(
-  params: Omit<GetRecordsParams, 'type'>,
+  params: Omit<GetRecordsParams, "type">,
   options: UseRecordsOptions = {}
 ): UsePingRecordsData {
   const {
     autoRefresh = false,
     refreshInterval = 60000, // 1分钟
     enableRetry = true,
-    maxRetries = 3
+    maxRetries = 3,
   } = options;
 
   const [records, setRecords] = useState<PingRecord[]>([]);
-  const [basicInfo, setBasicInfo] = useState<Array<{
-    client: string;
-    loss: number;
-    min: number;
-    max: number;
-  }>>([]);
+  const [basicInfo, setBasicInfo] = useState<
+    Array<{
+      client: string;
+      loss: number;
+      min: number;
+      max: number;
+    }>
+  >([]);
   const [count, setCount] = useState(0);
-  const [timeRange, setTimeRange] = useState({ from: '', to: '' });
+  const [timeRange, setTimeRange] = useState({ from: "", to: "" });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
-  const [retryCount, setRetryCount] = useState(0);
 
   const fetchRecords = useCallback(async (): Promise<void> => {
     try {
       setIsLoading(true);
       setError(null);
 
-      const result = await rpcAdapter.getRecords({
-        ...params,
-        type: 'ping'
-      });
+      const result = await retryAsync(
+        () =>
+          rpcAdapter.getRecords({
+            ...params,
+            type: "ping",
+          }),
+        {
+          enableRetry,
+          maxRetries,
+          onRetry: (attempt, error, delayMs) => {
+            if (process.env.NODE_ENV !== "production") {
+              console.warn(`retry(ping) #${attempt} in ${delayMs}ms`, error);
+            }
+          },
+          onGiveUp: (error) => {
+            if (process.env.NODE_ENV !== "production") {
+              console.error("ping give up", error);
+            }
+          },
+        }
+      );
 
-      if ('records' in result && 'basic_info' in result) {
+      if ("records" in result && "basic_info" in result) {
         setRecords(result.records);
         setBasicInfo(result.basic_info);
         setCount(result.count);
         setTimeRange({
           from: result.from,
-          to: result.to
+          to: result.to,
         });
       }
 
       setLastUpdated(Date.now());
-      setRetryCount(0);
     } catch (err) {
-      const error = err instanceof Error ? err : new Error('Failed to fetch ping records');
+      const error =
+        err instanceof Error ? err : new Error("Failed to fetch ping records");
       setError(error);
-
-      if (enableRetry && retryCount < maxRetries) {
-        console.warn(`Failed to fetch ping records, retrying... (${retryCount + 1}/${maxRetries})`, error);
-        setRetryCount(prev => prev + 1);
-
-        const delay = Math.min(1000 * Math.pow(2, retryCount), 10000);
-        setTimeout(() => {
-          fetchRecords();
-        }, delay);
-      } else {
-        console.error('Failed to fetch ping records after retries:', error);
-      }
     } finally {
       setIsLoading(false);
     }
-  }, [params, enableRetry, maxRetries, retryCount]);
+  }, [params, enableRetry, maxRetries]);
 
   const refresh = useCallback(async (): Promise<void> => {
     await fetchRecords();
@@ -271,7 +277,7 @@ export function usePingRecords(
     isLoading,
     error,
     refresh,
-    lastUpdated
+    lastUpdated,
   };
 }
 
@@ -292,14 +298,13 @@ export function useNodeRecentStatus(
     autoRefresh = false,
     refreshInterval = 30000, // 30秒
     enableRetry = true,
-    maxRetries = 3
+    maxRetries = 3,
   } = options;
 
   const [records, setRecords] = useState<StatusRecord[]>([]);
   const [count, setCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  const [retryCount, setRetryCount] = useState(0);
 
   const fetchRecords = useCallback(async (): Promise<void> => {
     if (!uuid) return;
@@ -308,29 +313,33 @@ export function useNodeRecentStatus(
       setIsLoading(true);
       setError(null);
 
-      const result = await rpcAdapter.getNodeRecentStatus({ uuid });
+      const result = await retryAsync(
+        () => rpcAdapter.getNodeRecentStatus({ uuid }),
+        {
+          enableRetry,
+          maxRetries,
+          onRetry: (attempt, error, delayMs) => {
+            if (process.env.NODE_ENV !== "production") {
+              console.warn(`retry(recent) #${attempt} in ${delayMs}ms`, error);
+            }
+          },
+          onGiveUp: (error) => {
+            if (process.env.NODE_ENV !== "production") {
+              console.error("recent give up", error);
+            }
+          },
+        }
+      );
       setRecords(result.records);
       setCount(result.count);
-      setRetryCount(0);
     } catch (err) {
-      const error = err instanceof Error ? err : new Error('Failed to fetch recent status');
+      const error =
+        err instanceof Error ? err : new Error("Failed to fetch recent status");
       setError(error);
-
-      if (enableRetry && retryCount < maxRetries) {
-        console.warn(`Failed to fetch recent status, retrying... (${retryCount + 1}/${maxRetries})`, error);
-        setRetryCount(prev => prev + 1);
-
-        const delay = Math.min(1000 * Math.pow(2, retryCount), 10000);
-        setTimeout(() => {
-          fetchRecords();
-        }, delay);
-      } else {
-        console.error('Failed to fetch recent status after retries:', error);
-      }
     } finally {
       setIsLoading(false);
     }
-  }, [uuid, enableRetry, maxRetries, retryCount]);
+  }, [uuid, enableRetry, maxRetries]);
 
   const refresh = useCallback(async (): Promise<void> => {
     await fetchRecords();
@@ -355,6 +364,6 @@ export function useNodeRecentStatus(
     count,
     isLoading,
     error,
-    refresh
+    refresh,
   };
 }
