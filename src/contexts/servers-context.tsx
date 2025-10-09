@@ -9,12 +9,14 @@ import React, {
   useMemo,
   useCallback,
 } from "react";
-import type { StatsResponse } from "@/lib/api";
+import type { StatsResponse, Server } from "@/lib/api";
 import { getNodesInfo } from "@/lib/api";
 import { config } from "@/lib/config";
 import type { NodeBase } from "@/lib/node-helpers";
 import { createNodesMap, createNodesMapFromRest } from "@/lib/node-helpers";
 import { createWebSocketHandler } from "@/lib/websocket-helpers";
+import { createServerFromRealtimeData } from "@/lib/node-helpers";
+import type { WsNodeRealtime } from "@/lib/node-helpers";
 
 export interface ServersContextValue {
   /** 服务器数据 */
@@ -73,6 +75,9 @@ export function ServersProvider({
   const lastPayloadSignatureRef = useRef<string | null>(null);
   const rafIdRef = useRef<number | null>(null);
   const latestDataRef = useRef<StatsResponse | null>(null);
+  // 引用复用：uuid -> Server 对象映射与已排序数组
+  const serverRefMap = useRef<Map<string, Server>>(new Map());
+  const sortedServersRef = useRef<Server[]>([]);
 
   // 清理函数
   const cleanup = useCallback(() => {
@@ -153,20 +158,101 @@ export function ServersProvider({
         onError: (error) => {
           setError(error);
         },
-        onMessage: (data) => {
-          // 计算签名以跳过相同 payload（忽略 updated 字段）
-          try {
-            // 仅以 servers 内容作为签名，避免时间戳导致的误判
-            const signature = JSON.stringify(data?.servers ?? []);
-            if (lastPayloadSignatureRef.current === signature) {
-              return; // 与上次相同，跳过
+        // 使用原始实时数据进行增量合并，维持引用稳定
+        onRawMessage: (raw) => {
+          const { records, online } = raw;
+
+          // 增量更新：仅当字段变化时创建新对象
+          let anyChanged = false;
+          for (const uuid of Object.keys(records)) {
+            const realtime: WsNodeRealtime = records[uuid] || {};
+            const base: NodeBase =
+              nodesMapRef.current[uuid] || ({ uuid } as NodeBase);
+            const isOnline = online.includes(uuid);
+
+            const prev = serverRefMap.current.get(uuid);
+            if (prev) {
+              // 计算下一版本
+              const next = createServerFromRealtimeData(
+                uuid,
+                realtime,
+                base,
+                isOnline
+              );
+              // 字段级比较，若有差异则替换引用
+              let changed = false;
+              for (const k in next) {
+                const key = k as keyof Server;
+                if (next[key] !== prev[key]) {
+                  changed = true;
+                  break;
+                }
+              }
+              if (changed) {
+                serverRefMap.current.set(uuid, next);
+                anyChanged = true;
+              }
+            } else {
+              const created = createServerFromRealtimeData(
+                uuid,
+                realtime,
+                base,
+                isOnline
+              );
+              serverRefMap.current.set(uuid, created);
+              anyChanged = true;
             }
-            lastPayloadSignatureRef.current = signature;
-          } catch {
-            // JSON.stringify 失败时，不进行去重
           }
 
-          // 合并到下一帧更新，避免频繁 setState
+          // 维护排序结果：仅在有变化时重排
+          if (anyChanged) {
+            const now = Date.now();
+            const isServerOnline = (s: Server): boolean => {
+              return Boolean(
+                s.online ||
+                  s.online4 ||
+                  s.online6 ||
+                  (s.latest_ts && now - s.latest_ts < 120000)
+              );
+            };
+            const list = Array.from(serverRefMap.current.values());
+            list.sort((a, b) => {
+              const aOnline = isServerOnline(a);
+              const bOnline = isServerOnline(b);
+              if (aOnline !== bOnline) return aOnline ? -1 : 1;
+              if (a.weight !== b.weight) return a.weight - b.weight;
+              return (a.alias || a.name).localeCompare(b.alias || b.name);
+            });
+            sortedServersRef.current = list;
+
+            const updated: StatsResponse = {
+              updated: Math.floor(Date.now() / 1000),
+              servers: sortedServersRef.current,
+            };
+
+            // 帧内合并 setState
+            latestDataRef.current = updated;
+            if (rafIdRef.current === null) {
+              rafIdRef.current = window.requestAnimationFrame(() => {
+                const latest = latestDataRef.current;
+                rafIdRef.current = null;
+                if (!latest) return;
+                setData(latest);
+                setIsLoading(false);
+                setError(null);
+              });
+            }
+          }
+        },
+        // 兼容旧回调（后备路径）
+        onMessage: (data) => {
+          try {
+            const signature = JSON.stringify(data?.servers ?? []);
+            if (lastPayloadSignatureRef.current === signature) {
+              return;
+            }
+            lastPayloadSignatureRef.current = signature;
+          } catch {}
           latestDataRef.current = data;
           if (rafIdRef.current !== null) return;
           rafIdRef.current = window.requestAnimationFrame(() => {

@@ -14,6 +14,15 @@ export interface WsPayload {
 }
 
 /**
+ * 原始实时载荷（不构建 Server 对象）
+ */
+export interface WsRealtimeRawPayload {
+  updated: number;
+  records: Record<string, WsNodeRealtime>;
+  online: string[];
+}
+
+/**
  * 解析 WebSocket 消息并转换为 StatsResponse
  * @param messageData WebSocket 消息数据
  * @param nodesMap 节点基础信息映射
@@ -53,6 +62,28 @@ export function parseWebSocketMessage(
 }
 
 /**
+ * 解析 WebSocket 消息为原始结构（records 与 online），供上层自行合并与构建
+ */
+export function parseWebSocketMessageRaw(
+  messageData: string
+): WsRealtimeRawPayload | null {
+  try {
+    const msg: WsPayload = JSON.parse(messageData || "{}") as WsPayload;
+    const online: string[] = Array.isArray(msg?.data?.online)
+      ? (msg!.data!.online as string[])
+      : [];
+    const records: Record<string, WsNodeRealtime> =
+      msg?.data?.data && typeof msg.data.data === "object"
+        ? (msg.data.data as Record<string, WsNodeRealtime>)
+        : {};
+    const nowSec = Math.floor(Date.now() / 1000);
+    return { updated: nowSec, records, online };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 构建 WebSocket URL
  * @returns WebSocket URL
  */
@@ -76,6 +107,10 @@ export interface WebSocketConfig {
   onError: (error: Error) => void;
   onMessage: (data: StatsResponse) => void;
   onReconnectAttempt: (count: number) => void;
+  /**
+   * 可选：提供原始实时数据回调以便上层合并与引用复用
+   */
+  onRawMessage?: (data: WsRealtimeRawPayload) => void;
 }
 
 /**
@@ -245,6 +280,15 @@ export function createWebSocketHandler(
 
       ws.onmessage = (evt) => {
         if (!isMountedRef.current) return;
+
+        // 优先向上层提供原始消息，便于引用复用；否则回退到构建 Server 的旧路径
+        if (typeof config.onRawMessage === "function") {
+          const raw = parseWebSocketMessageRaw(String(evt.data || "{}"));
+          if (raw) {
+            config.onRawMessage(raw);
+            return;
+          }
+        }
 
         const parsedData = parseWebSocketMessage(
           String(evt.data || "{}"),
