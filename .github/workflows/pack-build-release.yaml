@@ -136,6 +136,31 @@ jobs:
             echo "✅ Dev pre-release created"
           fi
 
+      - name: Clean Dev release assets
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          RELEASE_TAG="dev"
+          echo "=== Cleaning existing assets from $RELEASE_TAG release ==="
+
+          assets=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[] | @base64')
+
+          if [ -z "$assets" ]; then
+            echo "No assets to delete."
+          else
+            while IFS= read -r asset; do
+              [ -z "$asset" ] && continue
+              asset_id=$(echo "$asset" | base64 --decode | jq -r '.id')
+              asset_name=$(echo "$asset" | base64 --decode | jq -r '.name')
+              echo "Deleting asset: $asset_name"
+              gh release delete-asset "$RELEASE_TAG" "$asset_id" --yes
+            done <<< "$assets"
+            echo "✅ Removed previous assets from $RELEASE_TAG release"
+          fi
+
       - name: Upload package to Dev release
         if: github.event_name == 'push'
         env:
