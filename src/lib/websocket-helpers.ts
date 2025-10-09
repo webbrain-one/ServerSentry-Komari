@@ -93,6 +93,65 @@ export function createWebSocketHandler(
   let ws: WebSocket | null = null;
   let timer: number | null = null;
   let reconnectTimeout: number | null = null;
+  let lastSendMs: number = 0;
+  let visibilityListenerAdded = false;
+  let focusListenerAdded = false;
+
+  const getMinSendGap = (): number => {
+    // 使用刷新间隔的一半作为最小发送间隔，下限 500ms，避免在前台事件触发时过于频繁发送
+    const halfInterval = Math.floor((config.refreshInterval || 0) * 0.5);
+    return Math.max(500, halfInterval || 500);
+  };
+
+  const isDocumentVisible = (): boolean => {
+    if (typeof document === "undefined") return true;
+    return document.visibilityState === "visible";
+  };
+
+  const isWindowFocused = (): boolean => {
+    if (typeof document === "undefined" || typeof window === "undefined")
+      return true;
+    try {
+      return document.hasFocus();
+    } catch {
+      return true;
+    }
+  };
+
+  const isActive = (): boolean => isDocumentVisible() && isWindowFocused();
+
+  const trySendGetThrottled = () => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (!isActive()) return;
+
+    const now = Date.now();
+    const gap = now - lastSendMs;
+    if (gap < getMinSendGap()) return;
+
+    try {
+      ws.send("get");
+      lastSendMs = now;
+    } catch {}
+  };
+
+  const startActiveTimer = () => {
+    if (timer) clearInterval(timer);
+    // 仅在前台活跃时轮询
+    if (isActive()) {
+      timer = window.setInterval(() => {
+        trySendGetThrottled();
+      }, config.refreshInterval);
+    } else {
+      timer = null;
+    }
+  };
+
+  const stopActiveTimer = () => {
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+  };
 
   const cleanup = () => {
     if (timer) {
@@ -103,11 +162,52 @@ export function createWebSocketHandler(
       clearTimeout(reconnectTimeout);
       reconnectTimeout = null;
     }
+    if (visibilityListenerAdded && typeof document !== "undefined") {
+      document.removeEventListener(
+        "visibilitychange",
+        handleVisibilityChange as EventListener
+      );
+      visibilityListenerAdded = false;
+    }
+    if (focusListenerAdded && typeof window !== "undefined") {
+      window.removeEventListener("focus", handleFocus, true);
+      window.removeEventListener("blur", handleBlur, true);
+      focusListenerAdded = false;
+    }
     if (ws) {
       try {
         ws.close();
       } catch {}
       ws = null;
+    }
+  };
+
+  const handleVisibilityChange = () => {
+    if (!isMountedRef.current) return;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (isActive()) {
+      // 回到前台：立即尝试一次（受节流保护），并恢复定时器
+      trySendGetThrottled();
+      startActiveTimer();
+    } else {
+      // 进入后台：停止定时器，避免后台频繁请求
+      stopActiveTimer();
+    }
+  };
+
+  const handleFocus = () => {
+    if (!isMountedRef.current) return;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    // 获取焦点时尝试一次并确保定时器处于活跃模式
+    trySendGetThrottled();
+    startActiveTimer();
+  };
+
+  const handleBlur = () => {
+    if (!isMountedRef.current) return;
+    // 失去焦点时，如果页面不可见或整体不活跃，则停止定时器
+    if (!isActive()) {
+      stopActiveTimer();
     }
   };
 
@@ -122,18 +222,25 @@ export function createWebSocketHandler(
 
         config.onConnected();
 
-        // 主动取一次
-        try {
-          ws?.send("get");
-        } catch {}
+        // 前台主动取一次（受节流保护）
+        trySendGetThrottled();
 
-        // 定时取最新数据
-        if (timer) clearInterval(timer);
-        timer = window.setInterval(() => {
-          try {
-            ws?.send("get");
-          } catch {}
-        }, config.refreshInterval);
+        // 仅在前台活跃时轮询
+        startActiveTimer();
+
+        // 绑定前台可见性与焦点监听
+        if (typeof document !== "undefined" && !visibilityListenerAdded) {
+          document.addEventListener(
+            "visibilitychange",
+            handleVisibilityChange as EventListener
+          );
+          visibilityListenerAdded = true;
+        }
+        if (typeof window !== "undefined" && !focusListenerAdded) {
+          window.addEventListener("focus", handleFocus, true);
+          window.addEventListener("blur", handleBlur, true);
+          focusListenerAdded = true;
+        }
       };
 
       ws.onmessage = (evt) => {

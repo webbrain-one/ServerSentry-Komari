@@ -69,6 +69,10 @@ export function ServersProvider({
   const abortControllerRef = useRef<AbortController | null>(null);
   const wsCleanupRef = useRef<(() => void) | null>(null);
   const isMountedRef = useRef<boolean>(true);
+  // WebSocket 消息去重与合并
+  const lastPayloadSignatureRef = useRef<string | null>(null);
+  const rafIdRef = useRef<number | null>(null);
+  const latestDataRef = useRef<StatsResponse | null>(null);
 
   // 清理函数
   const cleanup = useCallback(() => {
@@ -150,9 +154,29 @@ export function ServersProvider({
           setError(error);
         },
         onMessage: (data) => {
-          setData(data);
-          setIsLoading(false);
-          setError(null);
+          // 计算签名以跳过相同 payload（忽略 updated 字段）
+          try {
+            // 仅以 servers 内容作为签名，避免时间戳导致的误判
+            const signature = JSON.stringify(data?.servers ?? []);
+            if (lastPayloadSignatureRef.current === signature) {
+              return; // 与上次相同，跳过
+            }
+            lastPayloadSignatureRef.current = signature;
+          } catch {
+            // JSON.stringify 失败时，不进行去重
+          }
+
+          // 合并到下一帧更新，避免频繁 setState
+          latestDataRef.current = data;
+          if (rafIdRef.current !== null) return;
+          rafIdRef.current = window.requestAnimationFrame(() => {
+            const latest = latestDataRef.current;
+            rafIdRef.current = null;
+            if (!latest) return;
+            setData(latest);
+            setIsLoading(false);
+            setError(null);
+          });
         },
         onReconnectAttempt: (count) => {
           setReconnectCount((prev) => prev + count);
@@ -184,6 +208,10 @@ export function ServersProvider({
     connectWebSocket();
 
     return () => {
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
       cleanup();
     };
   }, [fetchNodes, connectWebSocket, cleanup]);
