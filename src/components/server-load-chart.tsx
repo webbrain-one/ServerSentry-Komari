@@ -8,7 +8,13 @@ import type {
   StatusRecord,
 } from "@/lib/rpc-types";
 import { formatDateTime } from "@/lib/utils";
-import { Cpu, HardDrive, MemoryStick, Thermometer, Activity } from "lucide-react";
+import {
+  Cpu,
+  HardDrive,
+  MemoryStick,
+  Thermometer,
+  Activity,
+} from "lucide-react";
 
 export type LoadType = "cpu" | "load" | "ram" | "swap" | "temp" | "disk";
 
@@ -89,9 +95,7 @@ const LOAD_TYPE_CONFIG: Record<LoadType, LoadTypeConfig> = {
     color: "text-orange-500",
     icon: <Activity className="h-3 w-3" />,
     computePercent: (record) =>
-      Number.isFinite(record.load)
-        ? clampPercent(record.load * 100)
-        : null,
+      Number.isFinite(record.load) ? clampPercent(record.load * 100) : null,
   },
   ram: {
     label: "内存",
@@ -133,7 +137,23 @@ const LOAD_TYPE_CONFIG: Record<LoadType, LoadTypeConfig> = {
   },
 };
 
-const LOAD_TYPE_ORDER: LoadType[] = ["cpu", "ram", "swap", "disk", "load", "temp"];
+const LOAD_TYPE_ORDER: LoadType[] = [
+  "cpu",
+  "ram",
+  "swap",
+  "disk",
+  "load",
+  "temp",
+];
+
+// 简单的内存级别缓存：按 服务器 + 小时 缓存原始记录与按需计算的曲线
+type SeriesCache = Partial<Record<LoadType, LoadHistoryPoint[]>>;
+type HoursCacheEntry = {
+  records: StatusRecord[];
+  availableTypes: LoadType[];
+  seriesByType: SeriesCache;
+};
+const loadCache: Map<string, Map<number, HoursCacheEntry>> = new Map();
 
 const createEmptySeriesMap = (): Record<LoadType, LoadHistoryPoint[]> => {
   return LOAD_TYPE_ORDER.reduce((acc, type) => {
@@ -141,6 +161,38 @@ const createEmptySeriesMap = (): Record<LoadType, LoadHistoryPoint[]> => {
     return acc;
   }, {} as Record<LoadType, LoadHistoryPoint[]>);
 };
+
+function computeSeriesForType(
+  type: LoadType,
+  records: StatusRecord[]
+): LoadHistoryPoint[] {
+  const config = LOAD_TYPE_CONFIG[type];
+  const points: LoadHistoryPoint[] = [];
+  for (const record of records) {
+    const percent = config.computePercent(record);
+    if (percent == null) continue;
+    points.push({ time: record.time, value: clampPercent(percent) });
+  }
+  return points;
+}
+
+function deriveAvailableTypes(records: StatusRecord[]): LoadType[] {
+  const available: LoadType[] = [];
+  for (const type of LOAD_TYPE_ORDER) {
+    const config = LOAD_TYPE_CONFIG[type];
+    // 仅需找到任意一个有效点即可判定可用，尽量早停
+    let found = false;
+    for (const record of records) {
+      const percent = config.computePercent(record);
+      if (percent != null) {
+        found = true;
+        break;
+      }
+    }
+    if (found) available.push(type);
+  }
+  return available;
+}
 
 export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
   serverId,
@@ -150,12 +202,11 @@ export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
   showTypeSelector = true,
   defaultLoadType = "cpu",
 }) => {
-  const [seriesByType, setSeriesByType] = React.useState<
-    Record<LoadType, LoadHistoryPoint[]>
-  >(createEmptySeriesMap);
-  const [availableLoadTypes, setAvailableLoadTypes] = React.useState<LoadType[]>(
-    []
-  );
+  const [seriesByType, setSeriesByType] =
+    React.useState<Record<LoadType, LoadHistoryPoint[]>>(createEmptySeriesMap);
+  const [availableLoadTypes, setAvailableLoadTypes] = React.useState<
+    LoadType[]
+  >([]);
   const [isLoading, setIsLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [selectedLoadType, setSelectedLoadType] =
@@ -185,55 +236,81 @@ export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
         setIsLoading(true);
         setError(null);
 
-        const response = (await rpcAdapter.getRecords({
-          type: "load",
-          uuid: serverId,
-          hours: selectedHours,
-          load_type: "all",
-          maxCount: 512,
-        })) as LoadRecordsResult | LoadRecordsAllResult;
+        // 命中缓存则直接使用（避免重复网络与计算）
+        const serverCache = loadCache.get(serverId);
+        const cacheEntry = serverCache?.get(selectedHours);
 
-        const records = extractStatusRecords(response, serverId);
-        const sortedRecords = [...records].sort(
-          (a, b) => new Date(a.time).getTime() - new Date(b.time).getTime()
-        );
+        if (cacheEntry && cacheEntry.records.length > 0 && !force) {
+          const nextAvailableTypes = cacheEntry.availableTypes;
+          setAvailableLoadTypes(nextAvailableTypes);
 
-        const nextSeries = createEmptySeriesMap();
-        const nextAvailableTypes: LoadType[] = [];
-
-        for (const type of LOAD_TYPE_ORDER) {
-          const config = LOAD_TYPE_CONFIG[type];
-          const points: LoadHistoryPoint[] = [];
-
-          for (const record of sortedRecords) {
-            const percent = config.computePercent(record);
-            if (percent == null) continue;
-            points.push({
-              time: record.time,
-              value: clampPercent(percent),
-            });
+          // 确保当前选择的曲线已计算
+          const cachedSeries = cacheEntry.seriesByType[selectedLoadType];
+          let ensuredSeries = cachedSeries;
+          if (!ensuredSeries) {
+            ensuredSeries = computeSeriesForType(
+              selectedLoadType,
+              cacheEntry.records
+            );
+            cacheEntry.seriesByType[selectedLoadType] = ensuredSeries;
           }
+          setSeriesByType({
+            ...createEmptySeriesMap(),
+            [selectedLoadType]: ensuredSeries,
+          });
 
-          if (points.length) {
-            nextSeries[type] = points;
-            nextAvailableTypes.push(type);
-          }
+          setSelectedLoadType((previous) => {
+            if (nextAvailableTypes.length === 0) return previous;
+            if (nextAvailableTypes.includes(previous)) return previous;
+            if (nextAvailableTypes.includes(defaultLoadType))
+              return defaultLoadType;
+            return nextAvailableTypes[0];
+          });
+        } else {
+          const response = (await rpcAdapter.getRecords({
+            type: "load",
+            uuid: serverId,
+            hours: selectedHours,
+            load_type: "all",
+            maxCount: 512,
+          })) as LoadRecordsResult | LoadRecordsAllResult;
+
+          const records = extractStatusRecords(response, serverId);
+          const sortedRecords = [...records].sort(
+            (a, b) => new Date(a.time).getTime() - new Date(b.time).getTime()
+          );
+
+          const nextAvailableTypes = deriveAvailableTypes(sortedRecords);
+
+          // 初始化/写入缓存（不预计算所有曲线，只在需要时计算）
+          const byHours = serverCache ?? new Map<number, HoursCacheEntry>();
+          const newEntry: HoursCacheEntry = {
+            records: sortedRecords,
+            availableTypes: nextAvailableTypes,
+            seriesByType: {},
+          };
+          byHours.set(selectedHours, newEntry);
+          if (!serverCache) loadCache.set(serverId, byHours);
+
+          // 计算当前选中指标曲线并设置
+          const ensuredSeries = nextAvailableTypes.includes(selectedLoadType)
+            ? computeSeriesForType(selectedLoadType, sortedRecords)
+            : [];
+          newEntry.seriesByType[selectedLoadType] = ensuredSeries;
+
+          setAvailableLoadTypes(nextAvailableTypes);
+          setSeriesByType({
+            ...createEmptySeriesMap(),
+            [selectedLoadType]: ensuredSeries,
+          });
+          setSelectedLoadType((previous) => {
+            if (nextAvailableTypes.length === 0) return previous;
+            if (nextAvailableTypes.includes(previous)) return previous;
+            if (nextAvailableTypes.includes(defaultLoadType))
+              return defaultLoadType;
+            return nextAvailableTypes[0];
+          });
         }
-
-        setSeriesByType(nextSeries);
-        setAvailableLoadTypes(nextAvailableTypes);
-        setSelectedLoadType((previous) => {
-          if (nextAvailableTypes.length === 0) {
-            return previous;
-          }
-          if (nextAvailableTypes.includes(previous)) {
-            return previous;
-          }
-          if (nextAvailableTypes.includes(defaultLoadType)) {
-            return defaultLoadType;
-          }
-          return nextAvailableTypes[0];
-        });
       } catch (err) {
         const message =
           err instanceof Error ? err.message : "Failed to fetch load history";
@@ -243,7 +320,7 @@ export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
         setIsLoading(false);
       }
     },
-    [serverId, selectedHours, defaultLoadType]
+    [serverId, selectedHours, defaultLoadType, selectedLoadType]
   );
 
   React.useEffect(() => {
@@ -266,10 +343,35 @@ export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
     void fetchRecords();
   }, [active, serverId, fetchRecords]);
 
-  // 负载类型切换处理
-  const handleLoadTypeChange = React.useCallback((newLoadType: LoadType) => {
-    setSelectedLoadType(newLoadType);
-  }, []);
+  // 负载类型切换处理（按需计算并缓存）
+  const handleLoadTypeChange = React.useCallback(
+    (newLoadType: LoadType) => {
+      setSelectedLoadType(newLoadType);
+
+      const serverCache = loadCache.get(serverId);
+      const cacheEntry = serverCache?.get(selectedHours);
+      if (!cacheEntry) return;
+
+      const cachedSeries = cacheEntry.seriesByType[newLoadType];
+      if (cachedSeries) {
+        setSeriesByType({
+          ...createEmptySeriesMap(),
+          [newLoadType]: cachedSeries,
+        });
+        return;
+      }
+
+      const computed = computeSeriesForType(newLoadType, cacheEntry.records);
+      cacheEntry.seriesByType[newLoadType] = computed;
+      // 若该类型此前未标记为可用但现在有数据，则补充
+      if (computed.length && !cacheEntry.availableTypes.includes(newLoadType)) {
+        cacheEntry.availableTypes = [...cacheEntry.availableTypes, newLoadType];
+        setAvailableLoadTypes(cacheEntry.availableTypes);
+      }
+      setSeriesByType({ ...createEmptySeriesMap(), [newLoadType]: computed });
+    },
+    [serverId, selectedHours]
+  );
 
   const seriesForSelectedType = React.useMemo(
     () => seriesByType[selectedLoadType] ?? [],
