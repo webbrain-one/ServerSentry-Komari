@@ -12,30 +12,32 @@ export const ServerList: React.FC = React.memo(function ServerList() {
   const sortedServers = React.useMemo(() => {
     if (!data?.servers) return [];
 
+    // 统一的在线判定逻辑：online/online4/online6 为真，或 latest_ts 在 120 秒内
+    const isServerOnline = (server: Server, now: number): boolean => {
+      return Boolean(
+        server.online ||
+          server.online4 ||
+          server.online6 ||
+          (server.latest_ts && now - server.latest_ts < 120_000)
+      );
+    };
+
+    const now = Date.now();
+
     return [...data.servers].sort((a, b) => {
-      // 首先按照权重排序（正序）
+      // 1) 在线状态优先（在线的在前，离线的在后）
+      const aOnline = isServerOnline(a, now);
+      const bOnline = isServerOnline(b, now);
+      if (aOnline !== bOnline) {
+        return aOnline ? -1 : 1;
+      }
+
+      // 2) 权重优先（权重小的排前面）
       if (a.weight !== b.weight) {
         return a.weight - b.weight;
       }
 
-      // 然后按照在线状态排序（在线优先）
-      const aOnline = Boolean(
-        a.online ||
-          a.online4 ||
-          a.online6 ||
-          (a.latest_ts && Date.now() - a.latest_ts < 120_000)
-      );
-      const bOnline = Boolean(
-        b.online ||
-          b.online4 ||
-          b.online6 ||
-          (b.latest_ts && Date.now() - b.latest_ts < 120_000)
-      );
-      if (aOnline !== bOnline) {
-        return bOnline ? 1 : -1;
-      }
-
-      // 最后按照别名排序（字母顺序）
+      // 3) 最后按别名/名称字母顺序（升序）
       return (a.alias || a.name).localeCompare(b.alias || b.name);
     });
   }, [data?.servers]);

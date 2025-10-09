@@ -3,10 +3,15 @@
  * 提供更好的类型安全和错误处理
  */
 
-import { useEffect, useState, useCallback } from 'react';
-import { getNodesInfo, getNodesLatestStatus, getNodesSnapshot, convertClientToServer } from '@/lib/api';
-import type { Client, NodeStatus, Server } from '@/lib/api';
-import { useRpcConfig } from '@/contexts/rpc-config-context';
+import { useEffect, useState, useCallback } from "react";
+import {
+  getNodesInfo,
+  getNodesLatestStatus,
+  getNodesSnapshot,
+  convertClientToServer,
+} from "@/lib/api";
+import type { Client, NodeStatus, Server } from "@/lib/api";
+import { useRpcConfig } from "@/contexts/rpc-config-context";
 
 export interface UseNodesData {
   /** 节点列表 */
@@ -40,10 +45,10 @@ export function useNodesData(options: UseNodesOptions = {}): UseNodesData {
     autoRefresh = true,
     refreshInterval = 30000, // 30秒
     enableRetry = true,
-    maxRetries = 3
+    maxRetries = 3,
   } = options;
 
-  const { } = useRpcConfig();
+  const {} = useRpcConfig();
   const [nodes, setNodes] = useState<Server[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
@@ -64,12 +69,15 @@ export function useNodesData(options: UseNodesOptions = {}): UseNodesData {
         nodesData = snapshot.nodes;
         statusData = snapshot.statuses;
       } catch (snapshotError) {
-        if (process.env.NODE_ENV === 'development') {
-          console.warn('getNodesSnapshot failed, falling back to separate RPC calls', snapshotError);
+        if (process.env.NODE_ENV === "development") {
+          console.warn(
+            "getNodesSnapshot failed, falling back to separate RPC calls",
+            snapshotError
+          );
         }
         const [fallbackNodes, fallbackStatus] = await Promise.all([
           getNodesInfo(),
-          getNodesLatestStatus()
+          getNodesLatestStatus(),
         ]);
         nodesData = fallbackNodes;
         statusData = fallbackStatus;
@@ -84,19 +92,35 @@ export function useNodesData(options: UseNodesOptions = {}): UseNodesData {
         for (const node of nodesData) {
           nodesMap[node.uuid] = node;
         }
-      } else if (typeof nodesData === 'object' && nodesData !== null) {
+      } else if (typeof nodesData === "object" && nodesData !== null) {
         // 对象格式直接使用
         Object.assign(nodesMap, nodesData);
       }
 
       // 转换为 Server 对象
-      const serverList: Server[] = Object.values(nodesMap).map(client => {
+      const serverList: Server[] = Object.values(nodesMap).map((client) => {
         const status = statusMap[client.uuid];
         return convertClientToServer(client, status);
       });
 
-      // 按权重排序
-      serverList.sort((a, b) => b.weight - a.weight);
+      // 排序规则与界面保持一致：在线优先 → 权重小优先 → alias/name 升序
+      const isServerOnline = (server: Server, now: number): boolean => {
+        return Boolean(
+          server.online ||
+            server.online4 ||
+            server.online6 ||
+            (server.latest_ts && now - server.latest_ts < 120_000)
+        );
+      };
+
+      const now = Date.now();
+      serverList.sort((a, b) => {
+        const aOnline = isServerOnline(a, now);
+        const bOnline = isServerOnline(b, now);
+        if (aOnline !== bOnline) return aOnline ? -1 : 1;
+        if (a.weight !== b.weight) return a.weight - b.weight;
+        return (a.alias || a.name).localeCompare(b.alias || b.name);
+      });
 
       setNodes(serverList);
       setLastUpdated(Date.now());
@@ -104,12 +128,18 @@ export function useNodesData(options: UseNodesOptions = {}): UseNodesData {
 
       console.log(`RPC nodes loaded: ${serverList.length} nodes`);
     } catch (err) {
-      const error = err instanceof Error ? err : new Error('Failed to fetch nodes data');
+      const error =
+        err instanceof Error ? err : new Error("Failed to fetch nodes data");
       setError(error);
 
       if (enableRetry && retryCount < maxRetries) {
-        console.warn(`Failed to fetch nodes data, retrying... (${retryCount + 1}/${maxRetries})`, error);
-        setRetryCount(prev => prev + 1);
+        console.warn(
+          `Failed to fetch nodes data, retrying... (${
+            retryCount + 1
+          }/${maxRetries})`,
+          error
+        );
+        setRetryCount((prev) => prev + 1);
 
         // 指数退避重试
         const delay = Math.min(1000 * Math.pow(2, retryCount), 10000);
@@ -117,7 +147,7 @@ export function useNodesData(options: UseNodesOptions = {}): UseNodesData {
           fetchNodesData();
         }, delay);
       } else {
-        console.error('Failed to fetch nodes data after retries:', error);
+        console.error("Failed to fetch nodes data after retries:", error);
       }
     } finally {
       setIsLoading(false);
@@ -149,7 +179,7 @@ export function useNodesData(options: UseNodesOptions = {}): UseNodesData {
     isLoading,
     error,
     refresh,
-    lastUpdated
+    lastUpdated,
   };
 }
 
@@ -175,7 +205,7 @@ export function useNodeData(uuid: string): {
 
       const [nodeData, statusData] = await Promise.all([
         getNodesInfo(uuid),
-        getNodesLatestStatus(uuid)
+        getNodesLatestStatus(uuid),
       ]);
 
       const client = Array.isArray(nodeData) ? nodeData[0] : nodeData;
@@ -185,10 +215,11 @@ export function useNodeData(uuid: string): {
         const server = convertClientToServer(client, status);
         setNode(server);
       } else {
-        setError(new Error('Node not found'));
+        setError(new Error("Node not found"));
       }
     } catch (err) {
-      const error = err instanceof Error ? err : new Error('Failed to fetch node data');
+      const error =
+        err instanceof Error ? err : new Error("Failed to fetch node data");
       setError(error);
     } finally {
       setIsLoading(false);
@@ -207,6 +238,6 @@ export function useNodeData(uuid: string): {
     node,
     isLoading,
     error,
-    refresh
+    refresh,
   };
 }
