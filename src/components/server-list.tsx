@@ -3,6 +3,7 @@
 import React from "react";
 import { useServers } from "@/contexts/servers-context";
 import { ServerCard } from "./server-card";
+import { LazyRender } from "./lazy-render";
 
 import { Server } from "@/lib/api";
 
@@ -39,12 +40,14 @@ ServerList.displayName = "ServerList";
 const ServerCardItem: React.FC<{ server: Server; index: number }> = React.memo(
   function ServerCardItem({ server, index }) {
     return (
-      <div
-        className="h-full animate-fade-in transform-gpu"
-        style={{ animationDelay: `${index * 50}ms` }}
-      >
-        <ServerCard server={server} />
-      </div>
+      <LazyRender rootMargin="800px 0px" unmountOnExit={true}>
+        <div
+          className="h-full animate-fade-in transform-gpu"
+          style={{ animationDelay: `${index * 30}ms` }}
+        >
+          <ServerCard server={server} />
+        </div>
+      </LazyRender>
     );
   }
 );
