@@ -9,13 +9,8 @@ import {
   formatBytes,
 } from "@/lib/utils";
 import { ServerMetric } from "./server-metric";
+import { useServerHistoryPanel } from "@/contexts/server-history-panel-context";
 import { Clock, MapPin, Server as ServerIcon } from "lucide-react";
-// 使用 React.lazy 按需加载图表组件
-const ServerLoadChart = React.lazy(() =>
-  import("./server-load-chart").then((module) => ({
-    default: module.ServerLoadChart,
-  }))
-);
 
 // 导入拆分后的组件
 import {
@@ -34,22 +29,28 @@ export const ServerCard: React.FC<ServerCardProps> = React.memo(
   function ServerCard({ server }) {
     const isOnline = server.online;
     const hasHistory = Boolean(server.gid);
-    const [showHistory, setShowHistory] = React.useState(false);
+    const { activeServer, toggleServerHistory, closePanel } =
+      useServerHistoryPanel();
+    const isHistoryOpen =
+      hasHistory && activeServer?.gid === server.gid && Boolean(server.gid);
     const handleCardClick = React.useCallback(
       (event: React.MouseEvent | React.KeyboardEvent) => {
-        // 如果点击的是图表或内部交互元素，不触发切换
         const target = event.target as HTMLElement;
         if (
-          target.closest("[data-chart-interactive]") ||
-          target.closest(".server-load-chart")
+          target.closest("button") ||
+          target.closest("a") ||
+          target.closest("input") ||
+          target.closest("textarea") ||
+          target.closest("select") ||
+          target.closest("[data-prevent-history-toggle]")
         ) {
           return;
         }
 
         if (!hasHistory) return;
-        setShowHistory((prev) => !prev);
+        toggleServerHistory(server);
       },
-      [hasHistory]
+      [hasHistory, server, toggleServerHistory]
     );
 
     const handleKeyDown = React.useCallback(
@@ -63,8 +64,10 @@ export const ServerCard: React.FC<ServerCardProps> = React.memo(
     );
 
     React.useEffect(() => {
-      setShowHistory(false);
-    }, [server.gid]);
+      if (!hasHistory && isHistoryOpen) {
+        closePanel();
+      }
+    }, [hasHistory, isHistoryOpen, closePanel]);
 
     // CPU 显示格式化，限制最多1位小数（移至 utils）
     const cpuFormatter = React.useMemo(
@@ -90,15 +93,19 @@ export const ServerCard: React.FC<ServerCardProps> = React.memo(
 
     return (
       <div
-        className="relative h-full server-card card-glass glass-hover rounded-xl overflow-hidden transition-all duration-200 hover:shadow-md hover:scale-[1.02] cursor-pointer"
+        className={`relative h-full server-card card-glass glass-hover rounded-xl overflow-hidden transition-all duration-200 ${
+          hasHistory
+            ? "cursor-pointer hover:shadow-md hover:scale-[1.02]"
+            : "cursor-default"
+        } ${isHistoryOpen ? "ring-2 ring-primary/40 shadow-md" : ""}`}
         onClick={handleCardClick}
         onKeyDown={handleKeyDown}
         role={hasHistory ? "button" : undefined}
         tabIndex={hasHistory ? 0 : undefined}
-        aria-expanded={hasHistory ? showHistory : undefined}
+        aria-expanded={hasHistory ? isHistoryOpen : undefined}
         aria-label={
           hasHistory
-            ? showHistory
+            ? isHistoryOpen
               ? "收起历史指标"
               : "查看历史指标"
             : undefined
@@ -151,36 +158,6 @@ export const ServerCard: React.FC<ServerCardProps> = React.memo(
             />
           </div>
         </div>
-        {server.gid ? (
-          <div
-            className={`absolute inset-x-4 bottom-4 z-20 transition-all duration-200 ${
-              showHistory
-                ? "opacity-100 translate-y-0 pointer-events-auto"
-                : "opacity-0 translate-y-4 pointer-events-none"
-            }`}
-            data-chart-interactive
-          >
-            <React.Suspense
-              fallback={
-                <div className="p-3 rounded-lg border border-border/50 bg-background/80 shadow-sm">
-                  <div className="flex items-center justify-center h-20">
-                    <span className="text-xs text-muted-foreground">
-                      正在加载历史图表...
-                    </span>
-                  </div>
-                </div>
-              }
-            >
-              <ServerLoadChart
-                serverId={server.gid}
-                active={showHistory} // 通过点击整个服务器卡片切换历史图显示状态
-                className="mt-0"
-                showTypeSelector={true}
-                defaultLoadType="cpu"
-              />
-            </React.Suspense>
-          </div>
-        ) : null}
       </div>
     );
   },

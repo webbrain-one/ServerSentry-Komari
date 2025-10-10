@@ -36,6 +36,8 @@ interface ServerLoadChartProps {
   className?: string;
   showTypeSelector?: boolean;
   defaultLoadType?: LoadType;
+  variant?: "compact" | "expanded";
+  footerLabel?: string;
 }
 
 function extractStatusRecords(
@@ -126,6 +128,8 @@ export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
   className,
   showTypeSelector = true,
   defaultLoadType = "cpu",
+  variant = "compact",
+  footerLabel,
 }) => {
   const [seriesByType, setSeriesByType] =
     React.useState<Record<LoadType, LoadHistoryPoint[]>>(createEmptySeriesMap);
@@ -359,11 +363,16 @@ export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
   const selectedLabel = selectedConfig?.label ?? "历史指标";
   const hasAvailableData = seriesForSelectedType.length > 0;
 
-  const baseContainerClass =
-    "p-3 rounded-lg border border-border/50 bg-background/80 shadow-sm";
+  const paddingClass =
+    variant === "expanded" ? "p-4 sm:p-6" : "p-3";
+  const baseContainerClass = `flex flex-col rounded-lg border border-border/50 bg-background/80 shadow-sm ${paddingClass}`;
   const containerClassName = className
     ? `${baseContainerClass} ${className}`
     : `mt-3 ${baseContainerClass}`;
+  const chartAreaHeightClass =
+    variant === "expanded"
+      ? "h-48 sm:h-56 md:h-64"
+      : "h-20";
 
   return (
     <div className={containerClassName}>
@@ -415,7 +424,9 @@ export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
         </div>
       </div>
 
-      <div className="mt-3 flex h-20 items-center justify-center overflow-hidden rounded-md bg-secondary/40">
+      <div
+        className={`mt-3 flex items-center justify-center overflow-hidden rounded-md bg-secondary/40 ${chartAreaHeightClass}`}
+      >
         {error ? (
           <button
             type="button"
@@ -477,6 +488,15 @@ export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
               </button>
             );
           })}
+        </div>
+      ) : null}
+
+      {footerLabel ? (
+        <div
+          className="mt-2 text-center text-[10px] text-muted-foreground sm:text-xs"
+          suppressHydrationWarning
+        >
+          {footerLabel}
         </div>
       ) : null}
 

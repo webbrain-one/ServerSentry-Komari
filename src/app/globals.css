@@ -93,7 +93,6 @@
     scroll-behavior: smooth;
     -webkit-overflow-scrolling: touch;
     background-color: var(--background);
-    transform: translateZ(0);
     backface-visibility: hidden;
   }
 
