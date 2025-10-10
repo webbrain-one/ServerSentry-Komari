@@ -92,18 +92,6 @@ const LOAD_TYPE_CONFIG: Record<LoadType, LoadTypeConfig> = {
       return clampPercent((used / total) * 100);
     },
   },
-  swap: {
-    label: "SWAP",
-    color: "text-purple-500",
-    icon: <MemoryStick className="h-3 w-3" />,
-    computePercent: (record) => {
-      const total = record.swap_total;
-      const used = record.swap;
-      if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0)
-        return null;
-      return clampPercent((used / total) * 100);
-    },
-  },
   temp: {
     label: "温度",
     color: "text-red-500",

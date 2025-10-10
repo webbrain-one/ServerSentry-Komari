@@ -1,6 +1,6 @@
 import type { StatusRecord } from "@/lib/rpc-types";
 
-export type LoadType = "cpu" | "load" | "ram" | "swap" | "temp" | "disk";
+export type LoadType = "cpu" | "load" | "ram" | "temp" | "disk";
 
 export type LoadHistoryPoint = {
   time: string;
@@ -21,7 +21,6 @@ export const TIME_RANGE_PRESETS = [
 export const LOAD_TYPE_ORDER: LoadType[] = [
   "cpu",
   "ram",
-  "swap",
   "disk",
   "load",
   "temp",
@@ -52,10 +51,6 @@ export function computePercentForType(
         : null;
     case "ram": {
       const percent = ratioToPercent(record.ram, record.ram_total);
-      return percent == null ? null : clampPercent(percent);
-    }
-    case "swap": {
-      const percent = ratioToPercent(record.swap, record.swap_total);
       return percent == null ? null : clampPercent(percent);
     }
     case "temp": {
