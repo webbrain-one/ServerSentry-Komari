@@ -10,13 +10,18 @@ import React, {
   useCallback,
 } from "react";
 import type { StatsResponse, Server } from "@/lib/api";
-import { getNodesInfo } from "@/lib/api";
+import {
+  getNodesInfo,
+  getNodesSnapshot,
+  convertClientToServer,
+} from "@/lib/api";
 import { config } from "@/lib/config";
 import type { NodeBase } from "@/lib/node-helpers";
 import { createNodesMap, createNodesMapFromRest } from "@/lib/node-helpers";
 import { createWebSocketHandler } from "@/lib/websocket-helpers";
 import { createServerFromRealtimeData } from "@/lib/node-helpers";
 import type { WsNodeRealtime } from "@/lib/node-helpers";
+import type { Client } from "@/lib/rpc-types";
 
 export interface ServersContextValue {
   /** 服务器数据 */
@@ -96,6 +101,75 @@ export function ServersProvider({
     setIsConnected(false);
   }, []);
 
+  // 拉取 RPC snapshot 数据并填充初始列表
+  const fetchRpcSnapshot = useCallback(async (): Promise<void> => {
+    if (!useRpc) return;
+
+    try {
+      const snapshot = await getNodesSnapshot();
+      const { nodes: nodesData, statuses: statusData } = snapshot;
+
+      const nodesMap: Record<string, Client> = {};
+
+      // 处理节点数据
+      if (Array.isArray(nodesData)) {
+        // 数组格式转换为映射
+        for (const node of nodesData) {
+          nodesMap[node.uuid] = node;
+        }
+      } else if (typeof nodesData === "object" && nodesData !== null) {
+        // 对象格式直接使用
+        Object.assign(nodesMap, nodesData);
+      }
+
+      // 转换为 Server 对象并填充到 serverRefMap
+      const now = Date.now();
+      const isServerOnline = (s: Server): boolean => {
+        return Boolean(
+          s.online ||
+            s.online4 ||
+            s.online6 ||
+            (s.latest_ts && now - s.latest_ts < 120000)
+        );
+      };
+
+      for (const [uuid, client] of Object.entries(nodesMap)) {
+        const status = statusData[uuid];
+        const server = convertClientToServer(client, status);
+        serverRefMap.current.set(uuid, server);
+      }
+
+      // 排序并更新数据
+      const list = Array.from(serverRefMap.current.values());
+      list.sort((a, b) => {
+        const aOnline = isServerOnline(a);
+        const bOnline = isServerOnline(b);
+        if (aOnline !== bOnline) return aOnline ? -1 : 1;
+        if (a.weight !== b.weight) return a.weight - b.weight;
+        return (a.alias || a.name).localeCompare(b.alias || b.name);
+      });
+
+      sortedServersRef.current = list;
+
+      const updated: StatsResponse = {
+        updated: Math.floor(Date.now() / 1000),
+        servers: sortedServersRef.current,
+      };
+
+      setData(updated);
+      setIsLoading(false);
+      setError(null);
+
+      if (process.env.NODE_ENV !== "production") {
+        console.log("RPC snapshot loaded:", list.length, "servers");
+      }
+    } catch (error) {
+      if (process.env.NODE_ENV !== "production") {
+        console.warn("Failed to fetch RPC snapshot:", error);
+      }
+    }
+  }, [useRpc]);
+
   // 拉取节点基础信息（优先使用 RPC，失败时回退到 REST）
   const fetchNodes = useCallback(async (): Promise<void> => {
     if (abortControllerRef.current) {
@@ -157,6 +231,8 @@ export function ServersProvider({
         onConnected: () => {
           setIsConnected(true);
           setReconnectCount(0);
+          // WebSocket 连接成功后，拉取 RPC snapshot 数据填充初始列表
+          fetchRpcSnapshot();
         },
         onDisconnected: () => {
           setIsConnected(false);
@@ -280,7 +356,7 @@ export function ServersProvider({
 
     wsHandler.connect();
     wsCleanupRef.current = wsHandler.cleanup;
-  }, [enableWebSocket, refreshInterval]);
+  }, [enableWebSocket, refreshInterval, fetchRpcSnapshot]);
 
   // 手动刷新
   const refresh = useCallback(async () => {

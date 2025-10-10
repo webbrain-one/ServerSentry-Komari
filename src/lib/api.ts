@@ -211,9 +211,10 @@ export const getNodesLatestStatus = async (
 /**
  * 批量获取节点信息与最新状态
  */
-export const getNodesSnapshot = async (
-  params?: { uuid?: string; uuids?: string[] }
-): Promise<NodesSnapshotResult> => {
+export const getNodesSnapshot = async (params?: {
+  uuid?: string;
+  uuids?: string[];
+}): Promise<NodesSnapshotResult> => {
   return rpcAdapter.getNodesSnapshot(params);
 };
 
@@ -228,6 +229,7 @@ export const convertClientToServer = (
   const hasIPv4 = Boolean(client.ipv4 && String(client.ipv4).trim() !== "");
   const hasIPv6 = Boolean(client.ipv6 && String(client.ipv6).trim() !== "");
   const isOnline = status?.online ?? false;
+  const parsedStatusTime = status?.time ? Date.parse(status.time) : NaN;
 
   return {
     name: client.name,
@@ -258,7 +260,7 @@ export const convertClientToServer = (
     weight: client.weight,
     custom: "",
     gid: client.uuid,
-    latest_ts: status?.time ? Date.parse(status.time) : Date.now(),
+    latest_ts: Number.isFinite(parsedStatusTime) ? parsedStatusTime : undefined,
     si: true,
   };
 };
