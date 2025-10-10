@@ -1,7 +1,7 @@
-import { ClientNavbar } from '@/components/client-navbar';
-import { ServerFooter } from '@/components/server-footer';
-import { ClientDashboardStats } from '@/components/client-dashboard-stats';
-import { ClientServerSection } from '@/components/client-server-section';
+import { ClientNavbar } from "@/components/client-navbar";
+import { ServerFooter } from "@/components/server-footer";
+import { ClientDashboardStats } from "@/components/client-dashboard-stats";
+import { ClientServerSection } from "@/components/client-server-section";
 
 export default function Home() {
   return (

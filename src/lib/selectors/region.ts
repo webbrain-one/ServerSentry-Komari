@@ -14,8 +14,21 @@ interface RegionSelectionResult extends BaseRegionComputed {
   };
 }
 
-let lastServersRef: Server[] | null = null;
+let lastServersSignature: string | null = null;
 let lastBaseResult: BaseRegionComputed | null = null;
+
+// 生成稳定签名：按 gid 排序，仅取影响地区分组与排序的关键字段
+const buildServersSignature = (servers: Server[]): string => {
+  // 只取 gid、location、latest_ts 三项，避免将会频繁波动但不影响分区结果的字段写入签名
+  const simplified = servers
+    .map((s) => ({
+      gid: s.gid,
+      location: s.location || "未知地区",
+      ts: s.latest_ts ?? 0,
+    }))
+    .sort((a, b) => a.gid.localeCompare(b.gid, "zh-CN"));
+  return JSON.stringify(simplified);
+};
 
 const computeBaseOnce = (servers: Server[]): BaseRegionComputed => {
   const groups = new Map<string, Server[]>();
@@ -55,11 +68,12 @@ export const getRegionBaseMemoized = (
   if (!servers || servers.length === 0) {
     return { regions: [], allRegionGroups: [] };
   }
-  if (lastServersRef === servers && lastBaseResult) {
+  const signature = buildServersSignature(servers);
+  if (lastServersSignature === signature && lastBaseResult) {
     return lastBaseResult;
   }
   const computed = computeBaseOnce(servers);
-  lastServersRef = servers;
+  lastServersSignature = signature;
   lastBaseResult = computed;
   return computed;
 };

@@ -240,7 +240,26 @@ export const convertClientToServer = (
     online4: isOnline && hasIPv4,
     online6: isOnline && hasIPv6,
     uptime: status
-      ? `${Math.floor(status.time ? Date.parse(status.time) / 1000 : 0)}s`
+      ? (() => {
+          // 优先使用后端直接提供的 uptime（部分部署会返回该字段，单位：秒）
+          const maybeUptime: unknown = (
+            status as unknown as { uptime?: unknown }
+          )?.uptime;
+          if (
+            typeof maybeUptime === "number" &&
+            Number.isFinite(maybeUptime) &&
+            maybeUptime >= 0
+          ) {
+            return `${Math.floor(maybeUptime)}s`;
+          }
+          // 回退：将 status.time 视为最近心跳的绝对时间戳，转换为“秒数”
+          if (Number.isFinite(parsedStatusTime)) {
+            const diffMs = Date.now() - (parsedStatusTime as number);
+            const seconds = diffMs >= 0 ? Math.floor(diffMs / 1000) : 0;
+            return `${seconds}s`;
+          }
+          return "0s";
+        })()
       : "",
     load_1: status?.load ?? 0,
     load_5: status?.load5 ?? 0,

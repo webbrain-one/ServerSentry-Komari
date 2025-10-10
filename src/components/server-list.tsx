@@ -29,7 +29,7 @@ export const ServerList: React.FC = React.memo(function ServerList() {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6 server-grid">
       {(data?.servers ?? []).map((server, index) => (
-        <ServerCardItem key={server.name} server={server} index={index} />
+        <ServerCardItem key={server.gid} server={server} index={index} />
       ))}
     </div>
   );

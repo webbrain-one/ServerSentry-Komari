@@ -197,11 +197,24 @@ export class RpcClient {
       const results: JsonRpcResponse<T>[] = await response.json();
       this.log("Received batch RPC responses", results);
 
-      return results.map((result) => {
-        if (result.error) {
-          this.handleError(result.error);
+      // 服务器可能重新排序批量响应，这里通过 id 重建与请求顺序一致的结果列表
+      const idToResponse = new Map<string | number, JsonRpcResponse<T>>();
+      for (const res of results) {
+        // 忽略没有 id 的响应；稍后在查找时会显式报错
+        if (res && res.id !== undefined && res.id !== null) {
+          idToResponse.set(res.id, res);
         }
-        return result.result as T;
+      }
+
+      return requests.map((req) => {
+        const matched = idToResponse.get(req.id);
+        if (!matched) {
+          throw new Error(`Missing response for request id: ${String(req.id)}`);
+        }
+        if (matched.error) {
+          this.handleError(matched.error);
+        }
+        return matched.result as T;
       });
     } catch (error) {
       this.log("Batch RPC call failed", error);
