@@ -35,10 +35,32 @@ export const ServerCard: React.FC<ServerCardProps> = React.memo(
     const isOnline = server.online;
     const hasHistory = Boolean(server.gid);
     const [showHistory, setShowHistory] = React.useState(false);
-    const handleToggleHistory = React.useCallback(() => {
-      if (!hasHistory) return;
-      setShowHistory((prev) => !prev);
-    }, [hasHistory]);
+    const handleCardClick = React.useCallback(
+      (event: React.MouseEvent | React.KeyboardEvent) => {
+        // 如果点击的是图表或内部交互元素，不触发切换
+        const target = event.target as HTMLElement;
+        if (
+          target.closest("[data-chart-interactive]") ||
+          target.closest(".server-load-chart")
+        ) {
+          return;
+        }
+
+        if (!hasHistory) return;
+        setShowHistory((prev) => !prev);
+      },
+      [hasHistory]
+    );
+
+    const handleKeyDown = React.useCallback(
+      (event: React.KeyboardEvent) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          handleCardClick(event);
+        }
+      },
+      [handleCardClick]
+    );
 
     React.useEffect(() => {
       setShowHistory(false);
@@ -67,15 +89,23 @@ export const ServerCard: React.FC<ServerCardProps> = React.memo(
     );
 
     return (
-      <div className="relative h-full server-card card-glass glass-hover rounded-xl overflow-hidden transition-all duration-200 hover:shadow-md hover:scale-[1.02] cursor-pointer">
+      <div
+        className="relative h-full server-card card-glass glass-hover rounded-xl overflow-hidden transition-all duration-200 hover:shadow-md hover:scale-[1.02] cursor-pointer"
+        onClick={handleCardClick}
+        onKeyDown={handleKeyDown}
+        role={hasHistory ? "button" : undefined}
+        tabIndex={hasHistory ? 0 : undefined}
+        aria-expanded={hasHistory ? showHistory : undefined}
+        aria-label={
+          hasHistory
+            ? showHistory
+              ? "收起历史指标"
+              : "查看历史指标"
+            : undefined
+        }
+      >
         {/* 服务器信息头部 */}
-        <ServerCardHeader
-          server={server}
-          isOnline={isOnline}
-          onToggleHistory={hasHistory ? handleToggleHistory : undefined}
-          historyAvailable={hasHistory}
-          isHistoryOpen={showHistory}
-        />
+        <ServerCardHeader server={server} isOnline={isOnline} />
 
         {/* 服务器指标内容 */}
         <div className="p-4 pt-0 space-y-3 flex-grow flex flex-col">
@@ -128,6 +158,7 @@ export const ServerCard: React.FC<ServerCardProps> = React.memo(
                 ? "opacity-100 translate-y-0 pointer-events-auto"
                 : "opacity-0 translate-y-4 pointer-events-none"
             }`}
+            data-chart-interactive
           >
             <React.Suspense
               fallback={
@@ -142,7 +173,7 @@ export const ServerCard: React.FC<ServerCardProps> = React.memo(
             >
               <ServerLoadChart
                 serverId={server.gid}
-                active={showHistory}
+                active={showHistory} // 通过点击整个服务器卡片切换历史图显示状态
                 className="mt-0"
                 showTypeSelector={true}
                 defaultLoadType="cpu"
@@ -187,19 +218,10 @@ ServerCard.displayName = "ServerCard";
 interface ServerCardHeaderProps {
   server: Server;
   isOnline: boolean;
-  onToggleHistory?: () => void;
-  historyAvailable: boolean;
-  isHistoryOpen: boolean;
 }
 
 const ServerCardHeader: React.FC<ServerCardHeaderProps> = React.memo(
-  function ServerCardHeader({
-    server,
-    isOnline,
-    onToggleHistory,
-    historyAvailable,
-    isHistoryOpen,
-  }) {
+  function ServerCardHeader({ server, isOnline }) {
     return (
       <div className="p-4 pb-2 space-y-2">
         {/* 名称和状态行 */}
@@ -215,12 +237,7 @@ const ServerCardHeader: React.FC<ServerCardHeaderProps> = React.memo(
 
         {/* 运行时间和标签行 */}
         <div className="flex items-center justify-between">
-          <UptimeDisplay
-            uptime={server.uptime}
-            onToggleHistory={historyAvailable ? onToggleHistory : undefined}
-            historyAvailable={historyAvailable}
-            isHistoryOpen={isHistoryOpen}
-          />
+          <UptimeDisplay uptime={server.uptime} />
 
           <div className="flex items-center gap-0.5 overflow-hidden">
             {/* <IPStatusBadges
@@ -239,18 +256,10 @@ const ServerCardHeader: React.FC<ServerCardHeaderProps> = React.memo(
 // 运行时间显示组件
 interface UptimeDisplayProps {
   uptime: string;
-  onToggleHistory?: () => void;
-  historyAvailable?: boolean;
-  isHistoryOpen?: boolean;
 }
 
 const UptimeDisplay: React.FC<UptimeDisplayProps> = React.memo(
-  function UptimeDisplay({
-    uptime,
-    onToggleHistory,
-    historyAvailable = false,
-    isHistoryOpen = false,
-  }) {
+  function UptimeDisplay({ uptime }) {
     // uptime 传入为 "{seconds}s" 或空字符串
     const human = React.useMemo(() => {
       if (!uptime) return "";
@@ -259,35 +268,12 @@ const UptimeDisplay: React.FC<UptimeDisplayProps> = React.memo(
       const seconds = parseInt(match[1], 10);
       return formatDurationEnShort(seconds, 3);
     }, [uptime]);
-    const canToggle = historyAvailable && typeof onToggleHistory === "function";
-
-    const buttonClasses = canToggle
-      ? isHistoryOpen
-        ? "border-primary/30 bg-primary/20 text-primary"
-        : "border-transparent bg-secondary/40 text-muted-foreground hover:border-border/60 hover:bg-secondary/60 hover:text-foreground focus:border-primary/40"
-      : "border-transparent bg-secondary/30 text-muted-foreground/60 cursor-not-allowed opacity-60";
-
     return (
       <span
         className="inline-flex items-center text-muted-foreground text-xs whitespace-nowrap"
         title={human}
       >
-        <button
-          type="button"
-          onClick={canToggle ? onToggleHistory : undefined}
-          disabled={!canToggle}
-          aria-pressed={canToggle ? isHistoryOpen : undefined}
-          className={`mr-1 inline-flex h-5 w-5 items-center justify-center rounded-full border transition-colors focus:outline-none focus:ring-1 focus:ring-primary focus:ring-offset-0 ${buttonClasses}`}
-          title={
-            canToggle
-              ? isHistoryOpen
-                ? "收起历史指标"
-                : "查看历史指标"
-              : undefined
-          }
-        >
-          <Clock className="h-3.5 w-3.5" />
-        </button>
+        <Clock className="mr-1 h-3.5 w-3.5 text-muted-foreground/60" />
         <span suppressHydrationWarning>{human || "—"}</span>
       </span>
     );
