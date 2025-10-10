@@ -142,6 +142,9 @@ export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
     React.useState<LoadType>(defaultLoadType);
   const [selectedHours, setSelectedHours] =
     React.useState<number>(initialHours);
+  const [hoverIndex, setHoverIndex] = React.useState<number | null>(null);
+
+  const chartRef = React.useRef<HTMLDivElement | null>(null);
 
   const hasRequestedRef = React.useRef(false);
   const isFetchingRef = React.useRef(false);
@@ -307,22 +310,34 @@ export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
     [seriesByType, selectedLoadType]
   );
 
-  const polylinePoints = React.useMemo(() => {
-    if (!seriesForSelectedType.length) return "";
+  const chartPoints = React.useMemo(() => {
+    if (!seriesForSelectedType.length) return [];
     const step =
       seriesForSelectedType.length > 1
         ? CHART_WIDTH / (seriesForSelectedType.length - 1)
         : 0;
 
-    return seriesForSelectedType
-      .map((point, index) => {
-        const normalized = clampPercent(point.value) / 100;
-        const x = step * index;
-        const y = CHART_HEIGHT - normalized * CHART_HEIGHT;
-        return `${x.toFixed(2)},${y.toFixed(2)}`;
-      })
-      .join(" ");
+    return seriesForSelectedType.map((point, index) => {
+      const clamped = clampPercent(point.value);
+      const normalized = clamped / 100;
+      const x = step * index;
+      const y = CHART_HEIGHT - normalized * CHART_HEIGHT;
+      return {
+        x,
+        y,
+        value: clamped,
+        time: point.time,
+      };
+    });
   }, [seriesForSelectedType]);
+
+  const polylinePoints = React.useMemo(
+    () =>
+      chartPoints
+        .map((point) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`)
+        .join(" "),
+    [chartPoints]
+  );
 
   const lastPoint = React.useMemo(() => {
     if (!seriesForSelectedType.length) return null;
@@ -356,6 +371,48 @@ export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
     [selectedHours]
   );
 
+  React.useEffect(() => {
+    setHoverIndex(null);
+  }, [selectedLoadType, selectedHours, serverId]);
+
+  React.useEffect(() => {
+    setHoverIndex((previous) => {
+      if (previous == null) return previous;
+      if (!chartPoints.length) return null;
+      if (previous >= chartPoints.length) {
+        return chartPoints.length - 1;
+      }
+      return previous;
+    });
+  }, [chartPoints.length]);
+
+  const handlePointerMove = React.useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (!chartRef.current || chartPoints.length === 0) return;
+      const bounds = chartRef.current.getBoundingClientRect();
+      const width = bounds.width;
+      if (width <= 0) return;
+      const offsetX = event.clientX - bounds.left;
+      const ratio = offsetX / width;
+      const clampedRatio = Math.max(0, Math.min(1, ratio));
+      const targetIndex = Math.round(
+        clampedRatio * Math.max(chartPoints.length - 1, 0)
+      );
+      const safeIndex = Math.max(
+        0,
+        Math.min(chartPoints.length - 1, targetIndex)
+      );
+      setHoverIndex((previous) =>
+        previous === safeIndex ? previous : safeIndex
+      );
+    },
+    [chartPoints.length]
+  );
+
+  const handlePointerLeave = React.useCallback(() => {
+    setHoverIndex(null);
+  }, []);
+
   const hasAvailableCategories = availableLoadTypes.length > 0;
   const selectedConfig = hasAvailableCategories
     ? LOAD_TYPE_CONFIG[selectedLoadType]
@@ -373,6 +430,20 @@ export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
     variant === "expanded"
       ? "h-48 sm:h-56 md:h-64"
       : "h-20";
+
+  const hoveredPoint =
+    hoverIndex != null && hoverIndex >= 0 && hoverIndex < chartPoints.length
+      ? chartPoints[hoverIndex]
+      : null;
+  const hoveredValueLabel = hoveredPoint
+    ? `${hoveredPoint.value.toFixed(1)}%`
+    : "";
+  const hoveredTimeLabel = React.useMemo(() => {
+    if (!hoveredPoint) return "";
+    const timestamp = new Date(hoveredPoint.time).getTime();
+    if (!Number.isFinite(timestamp)) return "";
+    return formatDateTime(timestamp);
+  }, [hoveredPoint]);
 
   return (
     <div className={containerClassName}>
@@ -425,7 +496,13 @@ export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
       </div>
 
       <div
-        className={`mt-3 flex items-center justify-center overflow-hidden rounded-md bg-secondary/40 ${chartAreaHeightClass}`}
+        ref={chartRef}
+        className={`relative mt-3 flex items-center justify-center overflow-hidden rounded-md bg-secondary/40 ${chartAreaHeightClass} ${
+          hasAvailableData ? "cursor-crosshair" : ""
+        }`}
+        onPointerMove={hasAvailableData ? handlePointerMove : undefined}
+        onPointerDown={hasAvailableData ? handlePointerMove : undefined}
+        onPointerLeave={hasAvailableData ? handlePointerLeave : undefined}
       >
         {error ? (
           <button
@@ -436,22 +513,76 @@ export const ServerLoadChart: React.FC<ServerLoadChartProps> = ({
             {selectedLabel}历史加载失败，点击重试
           </button>
         ) : hasAvailableData && polylinePoints ? (
-          <svg
-            viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-            width="100%"
-            height="100%"
-            preserveAspectRatio="none"
-            className="text-primary"
-          >
-            <polyline
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              points={polylinePoints}
-            />
-          </svg>
+          <>
+            <svg
+              viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+              width="100%"
+              height="100%"
+              preserveAspectRatio="none"
+              className="text-primary"
+            >
+              <path
+                d={`M ${polylinePoints}`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.25"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+              {hoveredPoint ? (
+                <>
+                  <line
+                    x1={hoveredPoint.x.toFixed(2)}
+                    x2={hoveredPoint.x.toFixed(2)}
+                    y1={0}
+                    y2={CHART_HEIGHT}
+                    stroke="currentColor"
+                    strokeWidth="1"
+                    strokeOpacity="0.25"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <circle
+                    cx={hoveredPoint.x.toFixed(2)}
+                    cy={hoveredPoint.y.toFixed(2)}
+                    r={2.5}
+                    fill="currentColor"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                  />
+                </>
+              ) : null}
+            </svg>
+            {hoveredPoint ? (
+              <div
+                className="pointer-events-none absolute"
+                style={{
+                  left: `${(hoveredPoint.x / CHART_WIDTH) * 100}%`,
+                  top: `${(hoveredPoint.y / CHART_HEIGHT) * 100}%`,
+                  transform: "translate(-50%, -120%)",
+                }}
+              >
+                <div className="rounded-md bg-background/95 px-2 py-1 text-[10px] shadow-lg ring-1 ring-border/60">
+                  <div className="text-[9px] text-muted-foreground">
+                    {selectedLabel}
+                  </div>
+                  <div
+                    className="font-semibold text-foreground"
+                    suppressHydrationWarning
+                  >
+                    {hoveredValueLabel}
+                  </div>
+                  {hoveredTimeLabel ? (
+                    <div
+                      className="mt-0.5 text-[9px] text-muted-foreground"
+                      suppressHydrationWarning
+                    >
+                      {hoveredTimeLabel}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </>
         ) : (
           <span
             className="text-xs text-muted-foreground"
