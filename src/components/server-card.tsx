@@ -173,6 +173,7 @@ export const ServerCard: React.FC<ServerCardProps> = React.memo(
       a.type === b.type &&
       a.location === b.location &&
       a.uptime === b.uptime &&
+      a.online === b.online &&
       a.online4 === b.online4 &&
       a.online6 === b.online6 &&
       a.cpu === b.cpu &&

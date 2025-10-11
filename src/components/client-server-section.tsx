@@ -4,6 +4,7 @@ import { useState, Suspense, lazy } from "react";
 import { useRegionData } from "@/hooks/use-region-data";
 import { ServerHistoryPanelProvider } from "@/contexts/server-history-panel-context";
 import { ServerHistoryDrawer } from "@/components/server-history-drawer";
+import { ServerListSkeleton } from "./server-list-skeleton";
 
 // 懒加载大的组件
 const ServerList = lazy(() =>
@@ -20,21 +21,6 @@ const RegionGroupView = lazy(() =>
   import("@/components/region-group-view").then((module) => ({
     default: module.RegionGroupView,
   }))
-);
-
-// 加载中组件
-const LoadingServerList = () => (
-  <div className="server-grid-container">
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 server-grid">
-      {[...Array(8)].map((_, i) => (
-        <div
-          key={i}
-          className="server-card loading-placeholder skeleton"
-          style={{ animationDelay: `${i * 50}ms` }}
-        />
-      ))}
-    </div>
-  </div>
 );
 
 export const ClientServerSection: React.FC = () => {
@@ -73,7 +59,7 @@ export const ClientServerSection: React.FC = () => {
         {/* 服务器列表 - 懒加载 */}
         {!isLoading && (
           <div className="animate-fade-in server-grid-container">
-            <Suspense fallback={<LoadingServerList />}>
+            <Suspense fallback={<ServerListSkeleton />}>
               {selectedRegion ? (
                 // 选择了特定地区时，只显示该地区的服务器，不显示地区标题
                 <RegionGroupView
@@ -89,7 +75,7 @@ export const ClientServerSection: React.FC = () => {
         )}
 
         {/* 加载状态 */}
-        {isLoading && <LoadingServerList />}
+        {isLoading && <ServerListSkeleton />}
       </div>
       <ServerHistoryDrawer />
     </ServerHistoryPanelProvider>
