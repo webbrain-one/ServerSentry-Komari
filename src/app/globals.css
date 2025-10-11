@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import '../styles/fonts.css';
+@import "../styles/fonts.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -89,7 +89,8 @@
 
 @layer base {
   html {
-    font-family: 'HarmonyOS Sans SC', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-family: "HarmonyOS Sans SC", ui-sans-serif, system-ui, -apple-system,
+      sans-serif;
     scroll-behavior: smooth;
     -webkit-overflow-scrolling: touch;
     background-color: var(--background);
@@ -273,13 +274,20 @@
 
   /* 字体加载后的平滑过渡 */
   .dashboard-main-title.font-loaded {
-    font-family: 'HarmonyOS Sans SC', ui-sans-serif, system-ui, -apple-system, sans-serif !important;
+    font-family: "HarmonyOS Sans SC", ui-sans-serif, system-ui, -apple-system,
+      sans-serif !important;
     transition: font-family 0.1s ease-out;
   }
 
   .server-grid-container {
-    min-height: 300px;
+    min-height: 200px;
     contain: layout;
+  }
+
+  @media (min-width: 768px) {
+    .server-grid-container {
+      min-height: 300px;
+    }
   }
 
   .loading-placeholder {
@@ -294,7 +302,12 @@
 
   /* 改进的骨架屏 */
   .skeleton {
-    background: linear-gradient(90deg, var(--muted) 25%, transparent 50%, var(--muted) 75%);
+    background: linear-gradient(
+      90deg,
+      var(--muted) 25%,
+      transparent 50%,
+      var(--muted) 75%
+    );
     background-size: 200% 100%;
     animation: shimmer 2s infinite ease-in-out;
     border-radius: inherit;
@@ -313,84 +326,88 @@
   .glass-effect {
     backdrop-filter: blur(12px) saturate(180%);
     -webkit-backdrop-filter: blur(12px) saturate(180%);
-    background-color: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background-color: rgba(255, 255, 255, 0.25);
+    border: 1px solid rgba(229, 229, 229, 0.6);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06);
     will-change: auto;
     transform: translateZ(0);
     backface-visibility: hidden;
   }
 
   .dark .glass-effect {
-    background-color: rgba(0, 0, 0, 0.12);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.3);
   }
 
   /* 轻量级模糊效果 */
   .glass-light {
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
-    background-color: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background-color: rgba(255, 255, 255, 0.2);
+    border: 1px solid rgba(229, 229, 229, 0.5);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
     will-change: auto;
   }
 
   .dark .glass-light {
-    background-color: rgba(0, 0, 0, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.05);
+    background-color: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
   }
 
   /* 重量级模糊效果 */
   .glass-heavy {
     backdrop-filter: blur(20px) saturate(200%);
     -webkit-backdrop-filter: blur(20px) saturate(200%);
-    background-color: rgba(255, 255, 255, 0.12);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    background-color: rgba(255, 255, 255, 0.3);
+    border: 1px solid rgba(229, 229, 229, 0.7);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
     will-change: auto;
     transform: translateZ(0);
   }
 
   .dark .glass-heavy {
-    background-color: rgba(0, 0, 0, 0.18);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.6), 0 2px 4px rgba(0, 0, 0, 0.4);
   }
 
   /* 卡片专用毛玻璃效果 */
   .card-glass {
     backdrop-filter: blur(16px) saturate(160%);
     -webkit-backdrop-filter: blur(16px) saturate(160%);
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow:
-      0 4px 6px -1px rgba(0, 0, 0, 0.1),
-      0 2px 4px -1px rgba(0, 0, 0, 0.06),
-      inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.35);
+    border: 1px solid rgba(229, 229, 229, 0.8);
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.15),
+      0 2px 4px -1px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.2);
     will-change: auto;
     transform: translateZ(0);
     contain: layout style;
   }
 
   .dark .card-glass {
-    background: rgba(0, 0, 0, 0.15);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow:
-      0 4px 6px -1px rgba(0, 0, 0, 0.3),
-      0 2px 4px -1px rgba(0, 0, 0, 0.2),
-      inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.6),
+      0 2px 4px -1px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   }
 
   /* 导航栏专用毛玻璃 */
   .navbar-glass {
     backdrop-filter: blur(10px) saturate(140%);
     -webkit-backdrop-filter: blur(10px) saturate(140%);
-    background: rgba(255, 255, 255, 0.85);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.9);
+    border-bottom: 1px solid rgba(229, 229, 229, 0.6);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
     will-change: auto;
     transform: translateZ(0);
   }
 
   .dark .navbar-glass {
-    background: rgba(0, 0, 0, 0.85);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
   }
 
   /* 性能优化的hover效果 */
@@ -401,10 +418,12 @@
   .glass-hover:hover {
     backdrop-filter: blur(18px) saturate(180%);
     -webkit-backdrop-filter: blur(18px) saturate(180%);
-    background-color: rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.3);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
   }
 
   .dark .glass-hover:hover {
-    background-color: rgba(0, 0, 0, 0.18);
+    background-color: rgba(255, 255, 255, 0.15);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
   }
 }

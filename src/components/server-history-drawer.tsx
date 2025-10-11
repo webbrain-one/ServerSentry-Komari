@@ -29,7 +29,8 @@ export const ServerHistoryDrawer: React.FC = () => {
     activeServer
   );
   const [isMounted, setIsMounted] = React.useState(false);
-  const [panelHeight, setPanelHeight] = React.useState<number>(MIN_PANEL_HEIGHT);
+  const [panelHeight, setPanelHeight] =
+    React.useState<number>(MIN_PANEL_HEIGHT);
   const [isVisible, setIsVisible] = React.useState(false);
 
   React.useEffect(() => {
@@ -123,7 +124,7 @@ export const ServerHistoryDrawer: React.FC = () => {
           transformOrigin: "bottom center",
         }}
       >
-        <div className="mx-auto w-full max-w-5xl overflow-hidden rounded-2xl border border-border/50 bg-background/95 shadow-[0_22px_45px_-20px_rgba(0,0,0,0.55)] ring-1 ring-border/40 backdrop-blur">
+        <div className="mx-auto w-full max-w-5xl overflow-hidden rounded-2xl card-glass">
           <div
             className="flex flex-col"
             style={{

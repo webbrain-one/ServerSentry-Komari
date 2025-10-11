@@ -1,14 +1,26 @@
 "use client";
 
-import { useState, Suspense, lazy } from 'react';
-import { useRegionData } from '@/hooks/use-region-data';
-import { ServerHistoryPanelProvider } from '@/contexts/server-history-panel-context';
-import { ServerHistoryDrawer } from '@/components/server-history-drawer';
+import { useState, Suspense, lazy } from "react";
+import { useRegionData } from "@/hooks/use-region-data";
+import { ServerHistoryPanelProvider } from "@/contexts/server-history-panel-context";
+import { ServerHistoryDrawer } from "@/components/server-history-drawer";
 
 // 懒加载大的组件
-const ServerList = lazy(() => import('@/components/server-list').then(module => ({ default: module.ServerList })));
-const RegionSelect = lazy(() => import('@/components/region-filter').then(module => ({ default: module.RegionSelect })));
-const RegionGroupView = lazy(() => import('@/components/region-group-view').then(module => ({ default: module.RegionGroupView })));
+const ServerList = lazy(() =>
+  import("@/components/server-list").then((module) => ({
+    default: module.ServerList,
+  }))
+);
+const RegionSelect = lazy(() =>
+  import("@/components/region-filter").then((module) => ({
+    default: module.RegionSelect,
+  }))
+);
+const RegionGroupView = lazy(() =>
+  import("@/components/region-group-view").then((module) => ({
+    default: module.RegionGroupView,
+  }))
+);
 
 // 加载中组件
 const LoadingServerList = () => (
@@ -31,16 +43,23 @@ export const ClientServerSection: React.FC = () => {
 
   return (
     <ServerHistoryPanelProvider>
-      <div className="space-y-6 min-h-[600px]">
+      <div className="space-y-6 min-h-[300px] md:min-h-[600px]">
         <div className="flex items-center gap-4 min-h-[40px]">
-          <h2 className="text-2xl font-bold tracking-tight" suppressHydrationWarning>
+          <h2
+            className="text-2xl font-bold tracking-tight"
+            suppressHydrationWarning
+          >
             服务器列表
           </h2>
 
           {/* 地区选择下拉菜单 - 懒加载 */}
           <div className="min-w-[140px]">
             {!isLoading && regions.length > 0 && (
-              <Suspense fallback={<div className="h-9 w-[140px] bg-muted/20 rounded-md animate-pulse"></div>}>
+              <Suspense
+                fallback={
+                  <div className="h-9 w-[140px] bg-muted/20 rounded-md animate-pulse"></div>
+                }
+              >
                 <RegionSelect
                   regions={regions}
                   selectedRegion={selectedRegion}
