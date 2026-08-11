@@ -1,3 +1,5 @@
+
+
 > 使用 Komari 主题包参看 Pack 分支，主题包在 Release 中下载
 >
 > Komari 分支与 Pack 分支相互独立
@@ -24,7 +26,7 @@
 ### 环境要求
 
 - **Node.js**: 18.17.0 或更高版本
-- **包管理器**: npm、yarn 或 pnpm（推荐使用 npm）
+- **包管理器**: npm、yarn、pnpm 或 Bun（推荐使用 Bun）
 - **现代浏览器**: 支持 ES2022 的现代浏览器
 - **Komari 服务端**: 需要运行 Komari 服务端作为后端数据源
 
