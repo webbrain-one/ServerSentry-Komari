@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, Suspense, lazy } from 'react';
+import { useRouter } from 'next/navigation';
 import { DashboardStats } from '@/components/dashboard-stats';
 import { useRegionData } from '@/hooks/use-region-data';
 
@@ -26,6 +27,7 @@ const LoadingServerList = () => (
 
 export default function HomeClient() {
   const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
+  const router = useRouter();
   const { regions, regionGroups, isLoading } = useRegionData(selectedRegion);
 
   return (
@@ -64,7 +66,9 @@ export default function HomeClient() {
                 />
               ) : (
                 // 默认状态：显示所有服务器，使用原有ServerList组件
-                <ServerList />
+                <ServerList
+                  onServerClick={(uuid: string) => router.push(`/server/${uuid}`)}
+                />
               )}
             </Suspense>
           </div>
